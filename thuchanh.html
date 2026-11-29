@@ -5,7 +5,6 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>THỰC HÀNH | Practice – WEBH2T</title>
   <link rel="icon" type="image/jpeg" href="assets/FAVICON.jpg" />
-  <!-- Google Analytics 4 – WEBH2T -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-JG88ZZBKGC"></script>
   <script>
     window.dataLayer = window.dataLayer || [];
@@ -108,8 +107,10 @@
       margin-top: 14px; font-size: .82rem; font-weight: 700;
       color: var(--teal-dark);
     }
-    .note {
-      text-align: center; margin-top: 28px; font-size: .85rem; color: var(--muted);
+    .copyright {
+      text-align: center; margin-top: 36px; padding-top: 18px;
+      border-top: 1px solid rgba(0,0,0,.08);
+      font-size: .92rem; font-weight: 600; color: #546e7a;
     }
   </style>
 </head>
@@ -130,27 +131,24 @@
       <a class="card py" href="thpython.html">
         <div class="icon"><i class="fab fa-python"></i></div>
         <h2>Python</h2>
-        <p>Trình biên dịch Python trực tuyến – viết, chạy và kiểm thử mã Python.</p>
+        <p>Soạn thảo không giới hạn dòng · tô màu từ khóa · chạy mã &amp; nhập dữ liệu bàn phím.</p>
         <div class="views">Lượt xem: <span id="v-python">—</span></div>
       </a>
       <a class="card cc" href="thc.html">
         <div class="icon"><i class="fas fa-file-code"></i></div>
         <h2>C / C++</h2>
-        <p>Trình biên dịch C/C++ trực tuyến – thực hành thuật toán và cấu trúc dữ liệu.</p>
+        <p>Soạn thảo C/C++ · làm nổi bật lỗi theo dòng · lưu / sao chép mã nguồn.</p>
         <div class="views">Lượt xem: <span id="v-c">—</span></div>
       </a>
       <a class="card ht" href="thhtml.html">
         <div class="icon"><i class="fab fa-html5"></i></div>
-        <h2>HTML</h2>
-        <p>Trình biên dịch HTML – thiết kế và xem trước trang web ngay trong trình duyệt.</p>
+        <h2>HTML · CSS · JS</h2>
+        <p>Ba vùng soạn thảo HTML / CSS / JavaScript · xem trước trang ngay lập tức.</p>
         <div class="views">Lượt xem: <span id="v-html">—</span></div>
       </a>
     </div>
 
-    <p class="note">
-      GA4: G-JG88ZZBKGC · CountAPI: <code>webh2t-thuchanh</code> ·
-      Trang con: <code>webh2t-python</code> · <code>webh2t-c</code> · <code>webh2t-html</code>
-    </p>
+    <p class="copyright">Bản quyền thuộc WEBH2T@2026</p>
   </main>
 
   <script>
@@ -183,10 +181,9 @@
         getCount('webh2t-c'),
         getCount('webh2t-html')
       ]).then(function (vals) {
-        var ids = ['v-python', 'v-c', 'v-html'];
-        vals.forEach(function (n, i) {
-          var el = document.getElementById(ids[i]);
-          if (el) el.textContent = n.toLocaleString('vi-VN');
+        ['v-python', 'v-c', 'v-html'].forEach(function (id, i) {
+          var el = document.getElementById(id);
+          if (el) el.textContent = vals[i].toLocaleString('vi-VN');
         });
       });
     })();

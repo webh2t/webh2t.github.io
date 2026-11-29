@@ -10,27 +10,47 @@
     window.dataLayer = window.dataLayer || [];
     function gtag(){ dataLayer.push(arguments); }
     gtag('js', new Date());
-    gtag('config', 'G-JG88ZZBKGC', {
-      page_title: document.title,
-      page_location: window.location.href
-    });
+    gtag('config', 'G-JG88ZZBKGC', { page_title: document.title, page_location: window.location.href });
   </script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/material-darker.min.css" />
   <style>
-    :root { --ink:#0a2f4a; --c:#00599c; }
+    :root { --ink:#0a2f4a; --c:#00599c; --panel:#252526; --muted:#94a3b8; }
     * { box-sizing:border-box; margin:0; padding:0; }
-    body { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:#f4f7fb; color:var(--ink); min-height:100vh; display:flex; flex-direction:column; }
-    .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; padding:12px 18px; background:linear-gradient(90deg,#0d2137,#00599c); color:#fff; }
-    .brand { font-weight:800; } .brand span { opacity:.85; font-weight:500; font-size:.9rem; margin-left:8px; }
-    .topbar-actions { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
-    .view-badge { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.25); border-radius:999px; padding:6px 12px; font-size:.88rem; font-weight:600; }
-    .btn { display:inline-flex; align-items:center; gap:6px; background:#fff; color:var(--ink); text-decoration:none; font-weight:700; font-size:.88rem; padding:8px 14px; border-radius:10px; }
-    .btn:hover { background:#e3f2fd; }
-    main { flex:1; display:flex; flex-direction:column; max-width:1100px; width:100%; margin:0 auto; padding:16px; }
-    h1 { font-size:1.35rem; margin-bottom:10px; }
-    .frame-wrap { flex:1; min-height:70vh; border-radius:14px; overflow:hidden; border:1px solid #cde; box-shadow:0 8px 24px rgba(0,0,0,.08); background:#fff; }
-    iframe { width:100%; height:100%; min-height:70vh; border:0; }
-    .note { font-size:.8rem; color:#64748b; margin-top:10px; text-align:center; }
+    html, body { height:100%; }
+    body { font-family:system-ui,-apple-system,"Segoe UI",sans-serif; background:#0f172a; color:#e2e8f0; display:flex; flex-direction:column; min-height:100vh; }
+    .topbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:10px 14px; background:linear-gradient(90deg,#0d2137,#00599c); }
+    .brand { font-weight:800; font-size:.95rem; } .brand span { opacity:.85; font-weight:500; font-size:.85rem; margin-left:6px; }
+    .topbar-actions { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    .view-badge { background:rgba(255,255,255,.15); border:1px solid rgba(255,255,255,.25); border-radius:999px; padding:5px 11px; font-size:.82rem; font-weight:600; }
+    .nav-btn { display:inline-flex; align-items:center; gap:5px; background:#fff; color:var(--ink); text-decoration:none; font-weight:700; font-size:.8rem; padding:6px 11px; border-radius:8px; }
+    .nav-btn:hover { background:#e3f2fd; }
+    .toolbar { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; background:#1a2332; border-bottom:1px solid #334155; align-items:center; }
+    .tb { display:inline-flex; align-items:center; gap:5px; border:1px solid #475569; background:#334155; color:#f1f5f9; font-size:.78rem; font-weight:700; padding:6px 10px; border-radius:8px; cursor:pointer; }
+    .tb:hover { background:#475569; }
+    .tb.run { background:#15803d; border-color:#16a34a; }
+    .tb.run:hover { background:#16a34a; }
+    .tb.err { background:#991b1b; border-color:#b91c1c; }
+    .tb.save { background:#1d4ed8; border-color:#2563eb; }
+    .lang-sel { background:#1e293b; color:#e2e8f0; border:1px solid #475569; border-radius:8px; padding:5px 8px; font-size:.78rem; font-weight:700; }
+    .workspace { flex:1; display:flex; flex-direction:column; min-height:0; }
+    .editor-wrap { flex:1; min-height:280px; }
+    .CodeMirror { height:100% !important; font-size:14px; font-family:Consolas,monospace; }
+    .cm-error-line { background: rgba(239,68,68,.22) !important; }
+    .panels { display:grid; grid-template-columns:1fr 1fr; border-top:1px solid #334155; max-height:220px; }
+    @media(max-width:700px){ .panels { grid-template-columns:1fr; max-height:none; } }
+    .panel { background:var(--panel); display:flex; flex-direction:column; min-height:120px; }
+    .panel-h { font-size:.75rem; font-weight:700; padding:6px 10px; background:#1e293b; color:var(--muted); border-bottom:1px solid #334155; text-transform:uppercase; }
+    .panel textarea, .panel pre { flex:1; margin:0; padding:10px; border:0; resize:vertical; min-height:90px; background:#0f172a; color:#e2e8f0; font:13px/1.45 Consolas,monospace; outline:none; }
+    .panel pre { white-space:pre-wrap; word-break:break-word; overflow:auto; color:#a7f3d0; }
+    .panel pre.has-err { color:#fecaca; }
+    .status-bar { font-size:.75rem; padding:5px 12px; background:#0f172a; color:var(--muted); border-top:1px solid #334155; }
+    .copyright { text-align:center; font-size:.8rem; font-weight:600; color:#64748b; padding:10px; background:#0f172a; }
+    body.fs-editor .topbar, body.fs-editor .panels, body.fs-editor .status-bar, body.fs-editor .copyright { display:none; }
+    body.fs-editor .workspace { position:fixed; inset:0; z-index:9999; background:#0f172a; }
+    body.fs-editor .toolbar { position:fixed; top:0; left:0; right:0; z-index:10000; }
+    body.fs-editor .editor-wrap { margin-top:46px; height:calc(100vh - 46px); }
   </style>
 </head>
 <body>
@@ -38,26 +58,199 @@
     <div class="brand">WEBH2T <span>| C / C++ Compiler</span></div>
     <div class="topbar-actions">
       <div class="view-badge">👁 <strong id="pageViewCount">—</strong></div>
-      <a class="btn" href="thuchanh.html"><i class="fas fa-code"></i> THỰC HÀNH</a>
-      <a class="btn" href="index.html"><i class="fas fa-home"></i> Trang chủ</a>
+      <a class="nav-btn" href="thuchanh.html"><i class="fas fa-code"></i> THỰC HÀNH</a>
+      <a class="nav-btn" href="index.html"><i class="fas fa-home"></i> Trang chủ</a>
     </div>
   </header>
-  <main>
-    <h1><i class="fas fa-file-code" style="color:var(--c)"></i> Trình biên dịch C / C++</h1>
-    <div class="frame-wrap">
-      <iframe src="https://onecompiler.com/embed/cpp" title="C/C++ Online Compiler" allow="clipboard-read; clipboard-write"></iframe>
+
+  <div class="toolbar">
+    <select class="lang-sel" id="langMode" title="Ngôn ngữ">
+      <option value="text/x-c++src">C++</option>
+      <option value="text/x-csrc">C</option>
+    </select>
+    <button class="tb" type="button" id="btnInput"><i class="fas fa-keyboard"></i> INPUT</button>
+    <button class="tb run" type="button" id="btnRun"><i class="fas fa-play"></i> RUN</button>
+    <button class="tb err" type="button" id="btnError"><i class="fas fa-bug"></i> ERROR</button>
+    <button class="tb save" type="button" id="btnSave"><i class="fas fa-download"></i> SAVE</button>
+    <button class="tb" type="button" id="btnZoom"><i class="fas fa-expand"></i> ZOOM</button>
+    <button class="tb" type="button" id="btnSelectAll"><i class="fas fa-i-cursor"></i> Select All</button>
+    <button class="tb" type="button" id="btnClear"><i class="fas fa-eraser"></i> Clear</button>
+    <button class="tb" type="button" id="btnCopy"><i class="fas fa-copy"></i> Sao chép</button>
+    <button class="tb" type="button" id="btnPaste"><i class="fas fa-paste"></i> Dán</button>
+  </div>
+
+  <div class="workspace">
+    <div class="editor-wrap">
+      <textarea id="code">#include &lt;iostream&gt;
+using namespace std;
+
+int main() {
+    int a, b;
+    cout &lt;&lt; "Nhap a b: ";
+    cin &gt;&gt; a &gt;&gt; b;
+    cout &lt;&lt; "Tong = " &lt;&lt; (a + b) &lt;&lt; endl;
+    return 0;
+}
+</textarea>
     </div>
-    <p class="note">GA4: G-JG88ZZBKGC · CountAPI key: <code>webh2t-c</code> · Nguồn: OneCompiler (C++)</p>
-  </main>
+    <div class="panels">
+      <div class="panel">
+        <div class="panel-h"><i class="fas fa-keyboard"></i> INPUT (stdin)</div>
+        <textarea id="stdin" placeholder="Ví dụ:&#10;5 7"></textarea>
+      </div>
+      <div class="panel">
+        <div class="panel-h"><i class="fas fa-terminal"></i> OUTPUT / ERROR</div>
+        <pre id="output">Nhấn RUN để biên dịch và chạy…</pre>
+      </div>
+    </div>
+    <div class="status-bar" id="status">Sẵn sàng · Biên dịch qua Wandbox (cần Internet)</div>
+  </div>
+  <p class="copyright">Bản quyền thuộc WEBH2T@2026</p>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/mode/clike/clike.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/edit/matchbrackets.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/selection/active-line.min.js"></script>
   <script>
+    var editor = CodeMirror.fromTextArea(document.getElementById('code'), {
+      mode: 'text/x-c++src',
+      theme: 'material-darker',
+      lineNumbers: true,
+      lineWrapping: true,
+      matchBrackets: true,
+      styleActiveLine: true,
+      indentUnit: 4,
+      tabSize: 4,
+      viewportMargin: Infinity
+    });
+
+    var lastErrorLines = [];
+    var outputEl = document.getElementById('output');
+    var statusEl = document.getElementById('status');
+    var stdinEl = document.getElementById('stdin');
+
+    function setStatus(t) { statusEl.textContent = t; }
+    function clearErrorMarks() {
+      lastErrorLines.forEach(function (ln) { editor.removeLineClass(ln, 'background', 'cm-error-line'); });
+      lastErrorLines = [];
+    }
+    function markErrorLines(text) {
+      clearErrorMarks();
+      var re = /(?:prog\.cc|main\.cpp|source):\s*(\d+)/gi;
+      var m, found = {};
+      while ((m = re.exec(text))) {
+        var ln = parseInt(m[1], 10) - 1;
+        if (ln >= 0 && !found[ln]) {
+          found[ln] = true;
+          editor.addLineClass(ln, 'background', 'cm-error-line');
+          lastErrorLines.push(ln);
+        }
+      }
+      // GCC style: line:col: error
+      re = /:(\d+):\d+:\s*(?:error|warning)/gi;
+      while ((m = re.exec(text))) {
+        var ln2 = parseInt(m[1], 10) - 1;
+        if (ln2 >= 0 && !found[ln2]) {
+          found[ln2] = true;
+          editor.addLineClass(ln2, 'background', 'cm-error-line');
+          lastErrorLines.push(ln2);
+        }
+      }
+      if (lastErrorLines.length) editor.scrollIntoView({ line: lastErrorLines[0], ch: 0 }, 80);
+    }
+
+    document.getElementById('langMode').onchange = function () {
+      editor.setOption('mode', this.value);
+      setStatus(this.value.indexOf('c++') >= 0 ? 'Chế độ C++' : 'Chế độ C');
+    };
+
+    document.getElementById('btnRun').onclick = async function () {
+      clearErrorMarks();
+      outputEl.classList.remove('has-err');
+      outputEl.textContent = 'Đang biên dịch…';
+      setStatus('Gửi mã tới Wandbox…');
+      var isCpp = document.getElementById('langMode').value.indexOf('c++') >= 0;
+      var payload = {
+        code: editor.getValue(),
+        compiler: isCpp ? 'gcc-13.2.0' : 'gcc-13.2.0-c',
+        options: isCpp ? 'warning,gnu++17' : 'warning,c11',
+        stdin: stdinEl.value || '',
+        'compiler-option-raw': '-O2'
+      };
+      try {
+        var res = await fetch('https://wandbox.org/api/compile.json', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        var data = await res.json();
+        var parts = [];
+        if (data.compiler_error) parts.push(data.compiler_error);
+        if (data.program_error) parts.push(data.program_error);
+        if (data.program_output) parts.push(data.program_output);
+        if (data.compiler_message && !data.compiler_error) parts.push(data.compiler_message);
+        var text = parts.join('\n').trim() || '(không có output)';
+        var hasErr = !!(data.compiler_error || data.program_error || (data.status && data.status !== '0'));
+        outputEl.textContent = text;
+        if (hasErr) {
+          outputEl.classList.add('has-err');
+          markErrorLines(text);
+          setStatus('Có lỗi biên dịch / runtime');
+        } else {
+          setStatus('Chạy thành công');
+        }
+      } catch (e) {
+        outputEl.textContent = 'Không kết nối được dịch vụ biên dịch.\n' + (e.message || e) +
+          '\n\nGợi ý: kiểm tra Internet hoặc thử lại sau.';
+        outputEl.classList.add('has-err');
+        setStatus('Lỗi kết nối');
+      }
+    };
+
+    document.getElementById('btnInput').onclick = function () { stdinEl.focus(); setStatus('Nhập stdin rồi bấm RUN'); };
+    document.getElementById('btnError').onclick = function () {
+      markErrorLines(outputEl.textContent || '');
+      setStatus(lastErrorLines.length ? ('Tô đỏ ' + lastErrorLines.length + ' dòng') : 'Không thấy số dòng lỗi');
+    };
+    document.getElementById('btnSave').onclick = function () {
+      var isCpp = document.getElementById('langMode').value.indexOf('c++') >= 0;
+      var ext = isCpp ? 'cpp' : 'c';
+      var blob = new Blob([editor.getValue()], { type: 'text/plain' });
+      var a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'webh2t_code.' + ext;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      setStatus('Đã tải webh2t_code.' + ext);
+    };
+    document.getElementById('btnZoom').onclick = function () {
+      document.body.classList.toggle('fs-editor');
+      editor.refresh();
+    };
+    document.getElementById('btnSelectAll').onclick = function () { editor.execCommand('selectAll'); editor.focus(); };
+    document.getElementById('btnClear').onclick = function () {
+      if (confirm('Xóa toàn bộ code?')) { editor.setValue(''); clearErrorMarks(); outputEl.textContent = ''; }
+    };
+    document.getElementById('btnCopy').onclick = async function () {
+      try { await navigator.clipboard.writeText(editor.getValue()); setStatus('Đã sao chép'); }
+      catch (e) { editor.execCommand('selectAll'); document.execCommand('copy'); }
+    };
+    document.getElementById('btnPaste').onclick = async function () {
+      try {
+        var t = await navigator.clipboard.readText();
+        editor.replaceSelection(t);
+        setStatus('Đã dán');
+      } catch (e) { setStatus('Dùng Ctrl+V trong khung soạn thảo'); editor.focus(); }
+    };
+
     fetch('https://countapi.mileshilliard.com/api/v1/hit/webh2t-c')
       .then(function (r) { return r.json(); })
       .then(function (d) {
         var n = parseInt(d.value, 10);
         var el = document.getElementById('pageViewCount');
         if (el) el.textContent = (isNaN(n) ? 0 : n).toLocaleString('vi-VN');
-      })
-      .catch(function () {});
+      }).catch(function () {});
   </script>
 </body>
 </html>
