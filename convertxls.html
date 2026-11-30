@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CONVERT XLS – WEBH2T | Chuyển Word sang Excel B11 TIN11</title>
+<title>CONVERT XLS – WEBH2T | Chuyển Word sang Excel Tin học</title>
 <link rel="icon" type="image/jpeg" href="assets/FAVICON.jpg" />
 <!-- Google Analytics 4 – WEBH2T -->
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-JG88ZZBKGC"></script>
@@ -38,12 +38,20 @@ ul{padding-left:20px}.footer{font-size:12px;color:var(--muted);margin:18px 2px}
 .page-views{margin-top:16px;padding:14px 16px;border-radius:12px;border:1px solid #b2ebf2;background:linear-gradient(135deg,#e0f7fa,#f0fdfa);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
 .page-views .label{font-size:13px;color:#006064;font-weight:600}
 .page-views .num{font-size:22px;font-weight:800;color:#00838f}
-@media(max-width:650px){.steps{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:18px}h1{font-size:21px}.topbar{padding:10px 14px}}
+.meta-box{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:0 0 18px;padding:16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(135deg,#f8fafc,#f0fdfa)}
+.meta-field label{display:block;font-size:12px;font-weight:700;color:var(--muted);margin-bottom:6px;text-transform:uppercase;letter-spacing:.3px}
+.meta-field select,.meta-field input{width:100%;padding:10px 12px;border:1px solid #c5d4e8;border-radius:10px;font-size:14px;font-weight:600;color:var(--ink);background:#fff}
+.grade-pills{display:flex;gap:8px;flex-wrap:wrap}
+.grade-pills label{flex:1;min-width:72px;cursor:pointer}
+.grade-pills input{position:absolute;opacity:0;pointer-events:none}
+.grade-pills span{display:block;text-align:center;padding:10px 8px;border:2px solid #c5d4e8;border-radius:10px;font-weight:800;background:#fff;transition:.15s}
+.grade-pills input:checked+span{border-color:var(--teal);background:#e0fafa;color:#00695c;box-shadow:0 0 0 3px rgba(0,180,180,.15)}
+@media(max-width:650px){.steps{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,1fr)}.panel{padding:18px}h1{font-size:21px}.topbar{padding:10px 14px}.meta-box{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
 <header class="topbar">
-  <div class="brand">WEBH2T <span>| CONVERT XLS · B11 TIN 11</span></div>
+  <div class="brand">WEBH2T <span>| CONVERT XLS · Tin học KNTT</span></div>
   <div class="topbar-actions">
     <div class="view-badge">👁 Lượt xem: <strong id="pageViewCount">—</strong></div>
     <a class="btn-home" href="index.html">← Về trang chủ WEBH2T</a>
@@ -52,16 +60,37 @@ ul{padding-left:20px}.footer{font-size:12px;color:var(--muted);margin:18px 2px}
 <main>
 <section class="panel">
 <h1>Chuyển câu hỏi Word sang Excel</h1>
-<p class="sub">Mẫu B11 TIN 11 · Tự nhận diện 3 phần MC, TF, SA · Giữ cấu trúc file Excel mẫu · Công cụ WEBH2T APP</p>
+<p class="sub">Môn Tin học · Sách Kết nối tri thức với cuộc sống (Tin học ứng dụng) · Nhận diện MC / TF / SA · Công cụ WEBH2T APP</p>
+
+<div class="meta-box">
+  <div class="meta-field">
+    <label>Khối lớp</label>
+    <div class="grade-pills">
+      <label><input type="radio" name="grade" value="10"><span>Khối 10</span></label>
+      <label><input type="radio" name="grade" value="11" checked><span>Khối 11</span></label>
+      <label><input type="radio" name="grade" value="12"><span>Khối 12</span></label>
+    </div>
+  </div>
+  <div class="meta-field">
+    <label>Môn học</label>
+    <input type="text" id="subjectName" value="Tin học" readonly>
+  </div>
+  <div class="meta-field">
+    <label>Bộ sách</label>
+    <input type="text" id="bookSeries" value="Kết nối tri thức với cuộc sống – Tin học ứng dụng" readonly>
+  </div>
+</div>
+<p class="note" style="margin:-8px 0 16px">File xuất: <strong id="outNamePreview">tin11.xlsx</strong> (theo khối đã chọn)</p>
+
 <div class="steps">
- <div class="step"><b>1. Chọn file Word</b><span>Tải lên ngân hàng câu hỏi .docx</span></div>
- <div class="step"><b>2. Phân tích</b><span>Tách câu hỏi, lựa chọn và đáp án ngắn</span></div>
- <div class="step"><b>3. Xuất Excel</b><span>Ghi vào mẫu B11_TIN11.xlsx</span></div>
+ <div class="step"><b>1. Chọn khối</b><span>Khối 10 / 11 / 12 – mặc định 11</span></div>
+ <div class="step"><b>2. Chọn file Word</b><span>Tải lên ngân hàng câu hỏi .docx</span></div>
+ <div class="step"><b>3. Xuất Excel</b><span>Tải về tin10.xlsx / tin11.xlsx / tin12.xlsx</span></div>
 </div>
 <div class="upload">
  <b>File Word nguồn (.docx)</b>
  <input id="docxFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
- <p class="note">File Excel mẫu B11_TIN11.xlsx đã được tích hợp sẵn trong công cụ, không cần tải lên lại.</p>
+ <p class="note">Mẫu Excel đã tích hợp sẵn trong công cụ. Môn mặc định: <strong>Tin học</strong> – sách <strong>Kết nối tri thức với cuộc sống</strong>.</p>
 </div>
 <div class="actions">
  <button id="convertBtn" disabled>Phân tích và xuất Excel</button>
@@ -259,9 +288,24 @@ async function exportWorkbook(data){
  const out=await workbook.xlsx.writeBuffer();
  const blob=new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");
- a.href=url;a.download="B11_CSDL_chuyen_doi_co_dap_an.xlsx";document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
- return records;
+ const grade=getSelectedGrade();
+ const outName="tin"+grade+".xlsx";
+ a.href=url;a.download=outName;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+ return {records, outName};
 }
+function getSelectedGrade(){
+ const el=document.querySelector('input[name="grade"]:checked');
+ return el?el.value:"11";
+}
+function updateOutNamePreview(){
+ const el=$("outNamePreview");
+ if(el) el.textContent="tin"+getSelectedGrade()+".xlsx";
+}
+document.querySelectorAll('input[name="grade"]').forEach(function(r){
+ r.addEventListener("change", updateOutNamePreview);
+});
+updateOutNamePreview();
+
 btn.addEventListener("click",async()=>{
  const file=fileInput.files[0];if(!file)return;
  btn.disabled=true;btn.textContent="Đang xử lý...";
@@ -283,8 +327,9 @@ btn.addEventListener("click",async()=>{
   data.mc.forEach((q,i)=>{const n=(q.options||[]).filter(Boolean).length;if(n!==4)warnings.push("MC câu "+(i+1)+": nhận diện "+n+"/4 lựa chọn.");});
   data.tf.forEach((q,i)=>{const n=(q.statements||[]).filter(Boolean).length;if(n!==4)warnings.push("TF câu "+(i+1)+": nhận diện "+n+"/4 ý.");});
   data.sa.forEach((q,i)=>{if(!q.answer)warnings.push("SA câu "+(i+1)+": không tìm thấy dòng Đáp án:.");});
-  await exportWorkbook(data);
-  let msg="Đã xuất file B11_CSDL_chuyen_doi_co_dap_an.xlsx với "+total+" câu hỏi. Đã ghi đáp án vào cột I.";
+  const result=await exportWorkbook(data);
+  const grade=getSelectedGrade();
+  let msg="Khối "+grade+" · Tin học · Kết nối tri thức với cuộc sống (Tin học ứng dụng)\nĐã xuất file "+result.outName+" với "+total+" câu hỏi. Đã ghi đáp án vào cột I.";
   if(warnings.length)msg+="\n\nCần rà soát:\n• "+warnings.join("\n• ");
   showStatus(msg,warnings.length?"info":"ok");
  }catch(e){console.error(e);showStatus("Không thể chuyển đổi: "+(e.message||e),"error");}
