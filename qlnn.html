@@ -13150,9 +13150,9 @@ function renderNotebook() {
 }
 
 /**
- * Khối VINH DANH TOP 1/2/3 — mẫu podium trang trọng
- * Thứ tự: Hạng 2 | Hạng 1 (giữa, cao hơn) | Hạng 3
- * Thành tích: chỉ điểm (không xếp loại / sao)
+ * Khối VINH DANH — phong cách kính mờ sáng (glass)
+ * 4 thẻ ngang: 01 Hạng nhất · 02 Hạng nhì · 03 Hạng ba · 04 Hạng KK
+ * Giữ logo lớp + ảnh nền lớp + chữ ký GVCN
  */
 function renderHonorBoard(opt) {
   opt = opt || {};
@@ -13167,9 +13167,11 @@ function renderHonorBoard(opt) {
 
   var periodLine = "";
   var periodShort = "";
+  var monNum = "";
   if (scope === "month") {
     var mon = window._nbSelMon || opt.mon || "";
     if (!mon && /THÁNG\s*(\d+)/i.test(title)) mon = RegExp.$1;
+    monNum = mon;
     var yPart = String(year).match(/20\d{2}/);
     periodLine = "THÁNG " + (mon || "…") + " NĂM " + (yPart ? yPart[0] : "2026");
     periodShort = "THÁNG " + (mon || "…");
@@ -13191,50 +13193,42 @@ function renderHonorBoard(opt) {
   }
 
   /**
-   * Xếp Vinh danh (vd tháng 10):
-   * - Hạng 1: điểm cao nhất trong nhóm 0 VP → YẾN MY 724
-   * - Hạng 2: nếu HS điểm cao nhất cả lớp có ≤1 VP → HUY 818 (1 VP); không thì 0 VP tiếp theo
-   * - Hạng 3: 0 VP tiếp theo → THANH THƯ 582
-   * (HS ≥2 VP không vào top)
+   * Top 1–3: ưu tiên 0 VP + điểm cao; ≤1 VP có thể hạng 2
+   * Top 4 (KK): điểm cao tiếp theo chưa vào top 3
    */
-  var list = allScores || [];
+  var list = (allScores || []).slice();
   var zeroVp = list.filter(function(x) { return violOf(x && x.id).total === 0; });
   var top = [];
   var used = {};
   function take(x) {
-    if (!x || !x.id || used[String(x.id)] || top.length >= 3) return;
+    if (!x || !x.id || used[String(x.id)] || top.length >= 4) return;
     used[String(x.id)] = 1;
     top.push(x);
   }
-  // Hạng 1: 0 VP điểm cao nhất
   if (zeroVp[0]) take(zeroVp[0]);
-  // Hạng 2: điểm cao nhất toàn lớp nếu ≤1 VP (vd HUY), ưu tiên trước các 0 VP còn lại
   if (list[0] && violOf(list[0].id).total <= 1) take(list[0]);
-  // Hạng 3 (+ đủ slot): lần lượt 0 VP rồi ≤1 VP theo thứ tự điểm
   list.forEach(function(x) {
     if (top.length >= 3) return;
     var v = violOf(x && x.id);
     if (v.total === 0 || v.total <= 1) take(x);
   });
-  while (top.length < 3) top.push({ id: "", name: "……………………", team: "", score: "—" });
+  // Hạng KK: điểm cao nhất còn lại
+  list.forEach(function(x) {
+    if (top.length >= 4) return;
+    take(x);
+  });
+  while (top.length < 4) top.push({ id: "", name: "……………………", team: "", score: "—" });
 
-  /** Tách tên ≥3 từ → 2 hàng (bảng — html2canvas không gộp):
-   *  3 chữ: DIỆP / MINH HUY
-   *  4 chữ: NGUYỄN NHẬT / YẾN MY
-   */
   function splitNameHtml(name) {
     var parts = String(name || "").toUpperCase().trim().replace(/\s+/g, " ").split(" ").filter(Boolean);
     function cell(t) {
-      return '<td style="text-align:center;padding:0;line-height:1.25;white-space:normal;color:#0f172a;font-weight:900;font-size:17px;border:none;background:transparent">' + t + '</td>';
+      return '<div style="text-align:center;line-height:1.2;color:#0f172a;font-weight:900;font-size:15px">' + t + "</div>";
     }
     if (parts.length >= 3) {
       var mid = (parts.length === 3) ? 1 : (parts.length === 4 ? 2 : Math.ceil(parts.length / 2));
-      return '<table class="honor-name" style="width:100%;border-collapse:collapse;margin:0 auto;background:transparent">'
-        + '<tr>' + cell(parts.slice(0, mid).join(" ")) + '</tr>'
-        + '<tr>' + cell(parts.slice(mid).join(" ")) + '</tr></table>';
+      return cell(parts.slice(0, mid).join(" ")) + cell(parts.slice(mid).join(" "));
     }
-    return '<table class="honor-name" style="width:100%;border-collapse:collapse;margin:0 auto;background:transparent"><tr>'
-      + cell(parts.join(" ") || "……………………") + '</tr></table>';
+    return cell(parts.join(" ") || "……………………");
   }
   function infoOf(x) {
     return {
@@ -13243,109 +13237,99 @@ function renderHonorBoard(opt) {
       team: (x && x.team) ? ("Tổ " + x.team) : ""
     };
   }
-  var p1 = infoOf(top[0]), p2 = infoOf(top[1]), p3 = infoOf(top[2]);
+  var cards = [infoOf(top[0]), infoOf(top[1]), infoOf(top[2]), infoOf(top[3])];
 
   var logoSrc = "https://webh2t.github.io/assets/11b9.png";
   var signSrc = "https://webh2t.github.io/assets/gvcn_chuky.png";
+  var bgSrc = "https://webh2t.github.io/assets/13.jpg";
 
-  function card(rank, info) {
-    var is1 = rank === 1, is2 = rank === 2;
-    var hang = is1 ? "HẠNG NHẤT" : (is2 ? "HẠNG NHÌ" : "HẠNG BA");
-    var medalBg, cardBg, cardBd, hangBg, scoreColor, podiumBg, lift, w;
-    if (is1) {
-      medalBg = "linear-gradient(145deg,#fde047,#eab308)";
-      cardBg = "linear-gradient(180deg,#fffbeb,#fef3c7)";
-      cardBd = "#eab308"; hangBg = "#dc2626";
-      scoreColor = "#a16207"; podiumBg = "linear-gradient(180deg,#fbbf24,#b45309)";
-      lift = "0"; w = "250px";
-    } else if (is2) {
-      medalBg = "linear-gradient(145deg,#e2e8f0,#94a3b8)";
-      cardBg = "linear-gradient(180deg,#f0f9ff,#dbeafe)";
-      cardBd = "#38bdf8"; hangBg = "#0284c7";
-      scoreColor = "#0369a1"; podiumBg = "linear-gradient(180deg,#7dd3fc,#0369a1)";
-      lift = "36px"; w = "220px";
-    } else {
-      medalBg = "linear-gradient(145deg,#fdba74,#c2410c)";
-      cardBg = "linear-gradient(180deg,#fff7ed,#ffedd5)";
-      cardBd = "#fb923c"; hangBg = "#c2410c";
-      scoreColor = "#9a3412"; podiumBg = "linear-gradient(180deg,#fdba74,#9a3412)";
-      lift = "36px"; w = "220px";
-    }
+  // Thẻ kính mờ: 01 vàng · 02 xanh · 03 cam · 04 mint
+  var themes = [
+    { no: "01", hang: "HẠNG NHẤT", hangBg: "linear-gradient(90deg,#ef4444,#dc2626)", ring: "#f59e0b",
+      glass: "rgba(255,251,235,0.82)", border: "rgba(245,158,11,0.55)", score: "#92400e", numBg: "linear-gradient(145deg,#fde68a,#f59e0b)" },
+    { no: "02", hang: "HẠNG NHÌ", hangBg: "linear-gradient(90deg,#38bdf8,#0284c7)", ring: "#38bdf8",
+      glass: "rgba(239,246,255,0.82)", border: "rgba(56,189,248,0.55)", score: "#0369a1", numBg: "linear-gradient(145deg,#bae6fd,#0ea5e9)" },
+    { no: "03", hang: "HẠNG BA", hangBg: "linear-gradient(90deg,#fb923c,#ea580c)", ring: "#fb923c",
+      glass: "rgba(255,247,237,0.82)", border: "rgba(251,146,60,0.55)", score: "#c2410c", numBg: "linear-gradient(145deg,#fed7aa,#f97316)" },
+    { no: "04", hang: "HẠNG KK", hangBg: "linear-gradient(90deg,#2dd4bf,#0d9488)", ring: "#2dd4bf",
+      glass: "rgba(240,253,250,0.82)", border: "rgba(45,212,191,0.55)", score: "#0f766e", numBg: "linear-gradient(145deg,#99f6e4,#14b8a6)" }
+  ];
+
+  function glassCard(rankIdx, info) {
+    var th = themes[rankIdx];
     var s = "";
-    s += '<div style="width:' + w + ';max-width:31%;min-width:160px;margin-top:' + lift + ';text-align:center">';
-    // Số 1/2/3: bảng 70×70 căn giữa tuyệt đối (ổn định html2canvas)
-    s += '<table class="honor-medal" style="width:70px;height:70px;margin:0 auto -22px;border-collapse:collapse;border-radius:50%;overflow:hidden;background:' + medalBg + ';border:4px solid #fff;box-shadow:0 6px 18px rgba(0,0,0,0.18);position:relative;z-index:2">';
-    s += '<tr><td style="width:70px;height:70px;text-align:center;vertical-align:middle;font-size:32px;font-weight:900;color:#fff;line-height:1;padding:0;border:none;background:transparent;text-shadow:0 2px 4px rgba(0,0,0,0.3)">' + rank + '</td></tr></table>';
-    s += '<div style="width:100%;border-radius:20px;overflow:hidden;border:3px solid ' + cardBd + ';background:' + cardBg + ';box-shadow:0 12px 28px rgba(0,0,0,0.12);text-align:center">';
-    s += '<div class="honor-pill-wrap" style="padding:28px 12px 6px;text-align:center">';
-    s += '<span class="honor-pill-badge" style="background:' + hangBg + ';color:#fff;font-size:12px;font-weight:900;letter-spacing:0.1em;padding:5px 18px;border-radius:999px">' + hang + '</span>';
-    s += '</div>';
-    s += '<div style="padding:6px 12px 18px;text-align:center">';
-    s += '<div style="font-size:17px;font-weight:900;color:#0f172a;min-height:2.8em;text-align:center;padding:0 4px">' + info.nameHtml + '</div>';
+    s += '<div style="flex:1 1 160px;max-width:210px;min-width:150px;text-align:center;position:relative">';
+    // Số hạng tròn nổi
+    s += '<div style="width:52px;height:52px;margin:0 auto -18px;border-radius:50%;background:' + th.numBg +
+      ';border:3px solid #fff;box-shadow:0 6px 16px rgba(15,23,42,0.18);display:flex;align-items:center;justify-content:center;' +
+      'font-size:20px;font-weight:900;color:#fff;position:relative;z-index:2;text-shadow:0 1px 2px rgba(0,0,0,0.25)">' + th.no + "</div>";
+    // Thẻ kính mờ
+    s += '<div style="border-radius:18px;padding:26px 10px 14px;background:' + th.glass +
+      ';border:2px solid ' + th.border + ';backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);' +
+      'box-shadow:0 10px 28px rgba(15,23,42,0.10),inset 0 1px 0 rgba(255,255,255,0.7);text-align:center">';
+    s += '<div style="display:inline-block;background:' + th.hangBg + ';color:#fff;font-size:11px;font-weight:900;' +
+      'letter-spacing:0.08em;padding:4px 14px;border-radius:999px;margin-bottom:8px">' + th.hang + "</div>";
+    s += '<div style="min-height:2.6em;padding:2px 2px 6px">' + info.nameHtml + "</div>";
     if (info.team) {
-      s += '<div class="honor-pill-wrap" style="margin-top:8px;text-align:center">';
-      s += '<span class="honor-pill-badge" style="background:#fff;border:1.5px solid ' + cardBd + ';color:#334155;font-size:12px;font-weight:700;padding:3px 16px;border-radius:999px">' + info.team + '</span>';
-      s += '</div>';
+      s += '<div style="display:inline-block;background:rgba(255,255,255,0.85);border:1.5px solid ' + th.ring +
+        ';color:#334155;font-size:11px;font-weight:700;padding:2px 12px;border-radius:999px;margin:4px 0">' + info.team + "</div>";
     }
-    s += '<div style="height:1px;background:linear-gradient(90deg,transparent,' + cardBd + ',transparent);margin:12px 8px"></div>';
-    s += '<div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.1em;text-align:center">THÀNH TÍCH</div>';
-    s += '<div style="font-size:24px;font-weight:900;color:' + scoreColor + ';margin-top:4px;text-align:center">' + (info.score !== "—" ? info.score + " điểm" : "—") + '</div>';
-    s += '</div></div>';
-    s += '<div style="width:90%;height:12px;margin:3px auto 0;background:' + podiumBg + ';border-radius:0 0 8px 8px"></div>';
-    s += '<div style="width:75%;height:8px;margin:0 auto;background:' + podiumBg + ';opacity:0.75;border-radius:0 0 6px 6px"></div>';
-    s += '</div>';
+    s += '<div style="height:1px;background:linear-gradient(90deg,transparent,' + th.ring + ',transparent);margin:8px 6px"></div>';
+    s += '<div style="font-size:10px;font-weight:700;color:#64748b;letter-spacing:0.08em">THÀNH TÍCH</div>';
+    s += '<div style="font-size:20px;font-weight:900;color:' + th.score + ';margin-top:2px">' +
+      (info.score !== "—" ? info.score + " điểm" : "—") + "</div>";
+    s += "</div></div>";
     return s;
   }
 
   var h = "";
-  h += '<div class="week-board mb-6" id="nbHonorBoard" style="position:relative;overflow:hidden;max-width:960px;margin:20px auto;padding:0;';
-  h += 'border-radius:16px;background:linear-gradient(180deg,#dbeafe 0%,#f0f9ff 25%,#ffffff 55%,#fefce8 100%);';
-  h += 'box-shadow:0 0 0 4px #fbbf24,0 0 0 10px #1d4ed8,0 20px 48px rgba(30,64,175,0.22)">';
+  h += '<div class="week-board mb-6" id="nbHonorBoard" style="position:relative;overflow:hidden;max-width:980px;margin:20px auto;padding:0;' +
+    'border-radius:20px;border:3px solid #93c5fd;box-shadow:0 0 0 6px rgba(191,219,254,0.6),0 20px 48px rgba(30,64,175,0.15)">';
 
-  h += '<div style="position:relative;z-index:1;padding:20px 18px 0">';
+  // Nền ảnh lớp mờ + gradient sáng
+  h += '<div style="position:absolute;inset:0;background:url(' + JSON.stringify(bgSrc) + ') center/cover no-repeat;opacity:0.22;z-index:0"></div>';
+  h += '<div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(219,234,254,0.92) 0%,rgba(239,246,255,0.88) 40%,rgba(255,255,255,0.95) 100%);z-index:0"></div>';
 
-  h += '<div style="display:flex;align-items:center;justify-content:center;gap:14px">';
-  h += '<img src="' + logoSrc + '" alt="11B9" crossorigin="anonymous" style="width:100px;height:100px;object-fit:contain;flex-shrink:0;filter:drop-shadow(0 6px 14px rgba(37,99,235,0.3))" onerror="this.style.opacity=0.35"/>';
-  h += '<div style="text-align:center;flex:1">';
-  h += '<div style="font-size:14px;font-weight:800;color:#1e3a8a;letter-spacing:0.14em">GVCN LỚP ' + cls + '</div>';
-  h += '<div style="font-size:16px;font-weight:900;color:#7f1d1d;letter-spacing:0.05em;margin-top:2px">' + school + '</div>';
-  h += '<div style="height:10px;max-width:420px;margin:10px auto 6px;border-radius:6px;background:linear-gradient(90deg,#fbbf24,#f59e0b,#fbbf24)"></div>';
-  h += '<div style="font-size:42px;font-weight:900;color:#0f172a;letter-spacing:0.04em;line-height:1;text-shadow:0 2px 0 #fbbf24,0 4px 12px rgba(180,83,9,0.25)">VINH DANH</div>';
-  // Dòng phụ: không nền · chữ xanh ngọc · khoảng cách trên vừa phải
-  h += '<div class="honor-sub" style="margin-top:16px;text-align:center;line-height:1.5;background:transparent">';
-  h += '<span style="font-size:15px;font-weight:800;letter-spacing:0.06em;color:#0d9488;background:transparent;-webkit-text-fill-color:#0d9488">HỌC SINH XUẤT SẮC</span>';
-  h += '<span style="font-size:15px;font-weight:700;color:#14b8a6;margin:0 8px;background:transparent;-webkit-text-fill-color:#14b8a6">·</span>';
-  h += '<span style="font-size:15px;font-weight:800;letter-spacing:0.04em;color:#0d9488;background:transparent;-webkit-text-fill-color:#0d9488">' + periodLine + '</span>';
-  h += '</div>';
-  h += '</div>';
-  h += '<div style="width:100px;flex-shrink:0"></div>';
-  h += '</div>';
+  h += '<div style="position:relative;z-index:1;padding:18px 20px 0">';
 
-  h += '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:flex-end;gap:16px;padding:22px 4px 8px;max-width:900px;margin:0 auto">';
-  h += card(2, p2);
-  h += card(1, p1);
-  h += card(3, p3);
-  h += '</div>';
+  // Header: logo | tiêu đề
+  h += '<div style="display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:8px">';
+  h += '<img src="' + logoSrc + '" alt="11B9" crossorigin="anonymous" style="width:88px;height:88px;object-fit:contain;flex-shrink:0;' +
+    'filter:drop-shadow(0 4px 12px rgba(37,99,235,0.25));background:transparent" onerror="this.style.opacity=0.4"/>';
+  h += '<div style="flex:1;text-align:center;padding-top:4px">';
+  h += '<div style="font-size:26px;font-weight:900;color:#0f172a;letter-spacing:0.04em;line-height:1.15">VINH DANH HỌC SINH XUẤT SẮC</div>';
+  h += '<div style="font-size:16px;font-weight:800;color:#1d4ed8;margin-top:6px;letter-spacing:0.06em">' + periodLine + "</div>";
+  h += '<div style="font-size:28px;font-weight:900;color:#1e40af;margin-top:4px;letter-spacing:0.08em;text-shadow:0 1px 0 #bfdbfe">LỚP ' + cls + "</div>";
+  h += "</div>";
+  h += '<div style="width:88px;flex-shrink:0"></div>';
+  h += "</div>";
 
-  h += '<div style="text-align:center;margin:6px 8px 14px;font-size:13px;font-weight:800;color:#1e40af;letter-spacing:0.05em">✦ CHÚC MỪNG CÁC BẠN ĐÃ CÓ NỖ LỰC VƯỢT BẬC! ✦</div>';
+  // 4 thẻ ngang
+  h += '<div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:stretch;gap:14px;padding:18px 6px 10px">';
+  for (var ci = 0; ci < 4; ci++) h += glassCard(ci, cards[ci]);
+  h += "</div>";
 
-  // Chân nền trắng + chữ ký
-  h += '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin:0 -18px;padding:16px 24px 18px;background:#ffffff;border-top:3px solid #fbbf24">';
-  h += '<div style="font-size:13px;font-weight:800;color:#1e3a8a">🎓 LỚP ' + cls + ' – ' + periodShort + '</div>';
-  h += '<div style="color:#ca8a04;font-size:16px">📖 ★ ★</div>';
+  h += '<div style="text-align:center;margin:10px 8px 8px;font-size:14px;font-weight:800;color:#1e3a8a;letter-spacing:0.04em">' +
+    "CHÚC MỪNG CÁC BẠN ĐÃ CÓ NỖ LỰC VƯỢT BẬC!</div>";
+
+  // Chân: trường · chữ ký
+  h += '<div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:12px;' +
+    'margin:8px -20px 0;padding:14px 24px 16px;background:linear-gradient(180deg,rgba(255,255,255,0.5),rgba(255,255,255,0.95));' +
+    'border-top:1px solid rgba(147,197,253,0.5)">';
+  h += '<div style="font-size:13px;font-weight:800;color:#1e3a8a;letter-spacing:0.04em">' + school + "</div>";
   h += '<div style="text-align:right">';
-  h += '<div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.08em">GIÁO VIÊN CHỦ NHIỆM</div>';
-  // Chữ ký: không dùng CSS filter (html2canvas bỏ qua) — làm đậm pixel khi tải JPG
-  h += '<img class="honor-sign" src="' + signSrc + '" alt="CK" crossorigin="anonymous" style="max-height:64px;max-width:170px;object-fit:contain;display:block;margin:6px 0 0 auto" onerror="this.style.display=\'none\'"/>';
-  h += '</div></div>';
+  h += '<div style="font-size:11px;font-weight:700;color:#64748b;letter-spacing:0.1em">GIÁO VIÊN CHỦ NHIỆM</div>';
+  h += '<img class="honor-sign" src="' + signSrc + '" alt="CK" crossorigin="anonymous" ' +
+    'style="max-height:58px;max-width:160px;object-fit:contain;display:block;margin:4px 0 0 auto" onerror="this.style.display=\'none\'"/>';
+  h += "</div></div>";
 
-  h += '</div>';
+  h += "</div>";
 
   h += '<div class="no-print mt-3 mb-2 flex flex-wrap gap-2 justify-center" style="position:relative;z-index:2">';
   h += '<button type="button" class="px-3 py-1.5 rounded text-xs font-bold text-white" style="background:#0ea5e9" onclick="downloadHonorBoardJpg()">📷 Tải ảnh vinh danh .jpg</button>';
-  h += '</div>';
+  h += "</div>";
 
-  h += '</div>';
+  h += "</div>";
   return h;
 }
 
