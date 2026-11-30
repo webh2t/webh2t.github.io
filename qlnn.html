@@ -2255,10 +2255,10 @@ const EXAM_SUBJECT_LABELS = {
   "TOÁN": "TOAN", "TIN": "TIN", "VĂN": "VAN", "SỬ": "SU", "ĐỊA": "DIA",
   "KT-PL": "KT-PL", "T.ANH": "ANH", "GDQP": "GDQP", "C.NGHỆ": "CN", "TBM": "TBM", "VT": "Vị thứ"
 };
-/** Tên đầy đủ trong khung thống kê khoảng điểm */
+/** Tên ngắn trong khung thống kê khoảng điểm (1 hàng, không tràn) */
 const EXAM_SUBJECT_FULL = {
   "TOÁN": "Toán", "TIN": "Tin", "VĂN": "Văn", "SỬ": "Sử", "ĐỊA": "Địa",
-  "KT-PL": "Kinh tế pháp luật", "T.ANH": "Ngoại ngữ Anh", "GDQP": "Quốc phòng", "C.NGHỆ": "Công nghệ"
+  "KT-PL": "KT-PL", "T.ANH": "NN Anh", "GDQP": "GDQP", "C.NGHỆ": "CN"
 };
 /** 11 cột co giãn trên 1 hàng A5 */
 const EXAM_COL_WIDTH = {
@@ -13692,9 +13692,9 @@ function parseExamScoreNum(v) {
   return isFinite(n) ? n : null;
 }
 
-/** Thống kê môn → 2 hàng trong <td colspan> (nằm giữa bảng điểm, căn giữa cột) */
+/** Thống kê môn → 2 hàng; tên tắt (KT-PL, NN Anh…) · cùng 1 hàng không tràn */
 function buildExamScoreBandRows(row, colCount, cellBorder) {
-  colCount = colCount || 10;
+  colCount = colCount || 11;
   cellBorder = cellBorder || "border:1px solid #334155";
   var low = [], mid = [], high = [];
   if (row) {
@@ -13708,13 +13708,18 @@ function buildExamScoreBandRows(row, colCount, cellBorder) {
     });
   }
   var r1a = low.length ? ("Môn &lt; 5: " + low.join("; ")) : "Môn &lt; 5: —";
-  var r1b = mid.length ? ("Môn 5 đến &lt; 8: " + mid.join("; ")) : "Môn 5 đến &lt; 8: —";
-  var r2 = high.length ? ("Môn 8 đến 10: " + high.join("; ")) : "Môn 8 đến 10: —";
-  var base = cellBorder + ';text-align:center;vertical-align:middle;padding:3pt 4pt;' +
-    'font-family:Arial,Helvetica,sans-serif;font-size:7.5pt;font-weight:700;color:#000;line-height:1.35;background:#f8fafc';
+  var r1b = mid.length ? ("Môn 5–&lt;8: " + mid.join("; ")) : "Môn 5–&lt;8: —";
+  var r2 = high.length ? ("Môn 8–10: " + high.join("; ")) : "Môn 8–10: —";
+  var base = cellBorder + ';text-align:center;vertical-align:middle;padding:2pt 3pt;' +
+    'font-family:Arial,Helvetica,sans-serif;font-size:7pt;font-weight:700;color:#000;line-height:1.25;background:#f8fafc;' +
+    'white-space:nowrap;overflow:hidden;text-overflow:ellipsis';
   var html = "";
-  html += '<tr><td colspan="' + colCount + '" style="' + base + '">' + r1a + ' &nbsp;·&nbsp; ' + r1b + '</td></tr>';
-  html += '<tr><td colspan="' + colCount + '" style="' + base + '">' + r2 + '</td></tr>';
+  // Hàng 1: Môn < 5 · Môn 5–<8 trên CÙNG 1 hàng
+  html += '<tr><td colspan="' + colCount + '" style="' + base + '">' +
+    '<span style="white-space:nowrap">' + r1a + '</span>' +
+    ' <span style="color:#64748b">·</span> ' +
+    '<span style="white-space:nowrap">' + r1b + '</span></td></tr>';
+  html += '<tr><td colspan="' + colCount + '" style="' + base + '"><span style="white-space:nowrap">' + r2 + '</span></td></tr>';
   return html;
 }
 
