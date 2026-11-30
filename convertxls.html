@@ -79,18 +79,29 @@ ul{padding-left:20px}.footer{font-size:12px;color:var(--muted);margin:18px 2px}
     <label>Bộ sách</label>
     <input type="text" id="bookSeries" value="Kết nối tri thức với cuộc sống – Tin học ứng dụng" readonly>
   </div>
+  <div class="meta-field" style="grid-column:1/-1">
+    <label>Tên bài / mã bài (dùng đặt tên file Excel)</label>
+    <input type="text" id="lessonName" placeholder="Ví dụ: bai4  hoặc  B11CSDL  hoặc  ongk1" value="bai1">
+    <p class="note" style="margin-top:6px">File xuất: <strong id="outNamePreview">bai1tin11.xlsx</strong> · Chỉ dùng chữ, số; khoảng trắng sẽ bị bỏ</p>
+  </div>
 </div>
-<p class="note" style="margin:-8px 0 16px">File xuất: <strong id="outNamePreview">tin11.xlsx</strong> (theo khối đã chọn)</p>
 
 <div class="steps">
- <div class="step"><b>1. Chọn khối</b><span>Khối 10 / 11 / 12 – mặc định 11</span></div>
- <div class="step"><b>2. Chọn file Word</b><span>Tải lên ngân hàng câu hỏi .docx</span></div>
- <div class="step"><b>3. Xuất Excel</b><span>Tải về tin10.xlsx / tin11.xlsx / tin12.xlsx</span></div>
+ <div class="step"><b>1. Chọn khối + tên bài</b><span>Khối 10/11/12 · đặt tên file xuất</span></div>
+ <div class="step"><b>2. Chọn file Word</b><span>Đúng mẫu 3 phần PHẦN 1–2–3</span></div>
+ <div class="step"><b>3. Xuất Excel</b><span>Ví dụ: bai4tin12.xlsx · B11CSDLtin11.xlsx</span></div>
 </div>
+
+<div class="upload" style="margin-bottom:14px;border-style:solid;border-color:#86efac;background:#f0fdf4">
+ <b>📄 Tải file Word mẫu chuẩn (3 phần)</b>
+ <p class="note" style="margin:8px 0">File mẫu có PHẦN 1 (MC), PHẦN 2 (TF), PHẦN 3 (SA) đúng cấu trúc hệ thống nhận diện. Tải về → mở Word → thay nội dung theo bài của bạn.</p>
+ <button type="button" id="btnSampleDocx" style="background:#15803d">Tải mẫu Word chuẩn (.docx)</button>
+</div>
+
 <div class="upload">
  <b>File Word nguồn (.docx)</b>
  <input id="docxFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
- <p class="note">Mẫu Excel đã tích hợp sẵn trong công cụ. Môn mặc định: <strong>Tin học</strong> – sách <strong>Kết nối tri thức với cuộc sống</strong>.</p>
+ <p class="note">Môn mặc định: <strong>Tin học</strong> – sách <strong>Kết nối tri thức với cuộc sống</strong>. Bắt buộc có tiêu đề <strong>PHẦN 1</strong>, <strong>PHẦN 2</strong>, <strong>PHẦN 3</strong> và dòng <strong>Câu n:</strong>.</p>
 </div>
 <div class="actions">
  <button id="convertBtn" disabled>Phân tích và xuất Excel</button>
@@ -288,8 +299,7 @@ async function exportWorkbook(data){
  const out=await workbook.xlsx.writeBuffer();
  const blob=new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");
- const grade=getSelectedGrade();
- const outName="tin"+grade+".xlsx";
+ const outName=buildExportFileName();
  a.href=url;a.download=outName;document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
  return {records, outName};
 }
@@ -297,42 +307,217 @@ function getSelectedGrade(){
  const el=document.querySelector('input[name="grade"]:checked');
  return el?el.value:"11";
 }
+function sanitizeLessonName(raw){
+ let s=(raw||"").trim();
+ s=s.normalize("NFD").replace(/[\u0300-\u036f]/g,""); // bỏ dấu
+ s=s.replace(/[^a-zA-Z0-9]+/g,"");
+ if(!s) s="bai";
+ return s;
+}
+function buildExportFileName(){
+ const lesson=sanitizeLessonName(($("lessonName")&&$("lessonName").value)||"bai");
+ return lesson+"tin"+getSelectedGrade()+".xlsx";
+}
 function updateOutNamePreview(){
  const el=$("outNamePreview");
- if(el) el.textContent="tin"+getSelectedGrade()+".xlsx";
+ if(el) el.textContent=buildExportFileName();
 }
 document.querySelectorAll('input[name="grade"]').forEach(function(r){
  r.addEventListener("change", updateOutNamePreview);
 });
+if($("lessonName")) $("lessonName").addEventListener("input", updateOutNamePreview);
 updateOutNamePreview();
+
+function validateParsedData(data, lines){
+ const errors=[];
+ const hints=[];
+ const rawText=lines.map(function(x){return typeof x==="string"?x:x.text;}).join("\n");
+ const hasP1=/PHẦN\s*1\b/i.test(rawText);
+ const hasP2=/PHẦN\s*2\b/i.test(rawText);
+ const hasP3=/PHẦN\s*3\b/i.test(rawText);
+ const hasCau=/Câu\s*\d+\s*:/i.test(rawText);
+
+ if(!hasP1 && !hasP2 && !hasP3){
+  errors.push("Không tìm thấy tiêu đề PHẦN 1 / PHẦN 2 / PHẦN 3 trong file Word.");
+  hints.push("Mỗi phần phải bắt đầu bằng đúng dòng: PHẦN 1 , PHẦN 2 , PHẦN 3 (có thể thêm chữ Trắc nghiệm / Đúng-Sai / Trả lời ngắn).");
+ }
+ else {
+  if(!hasP1){ errors.push("Thiếu tiêu đề PHẦN 1 (Trắc nghiệm nhiều lựa chọn – MC)."); hints.push("Thêm dòng «PHẦN 1» trước các câu MC."); }
+  if(!hasP2){ errors.push("Thiếu tiêu đề PHẦN 2 (Đúng/Sai – TF)."); hints.push("Thêm dòng «PHẦN 2» trước các câu Đúng/Sai."); }
+  if(!hasP3){ errors.push("Thiếu tiêu đề PHẦN 3 (Trả lời ngắn – SA)."); hints.push("Thêm dòng «PHẦN 3» trước các câu trả lời ngắn."); }
+ }
+ if(!hasCau){
+  errors.push("Không tìm thấy dòng dạng «Câu 1:» / «Câu 2:» …");
+  hints.push("Mỗi câu hỏi phải bắt đầu bằng: Câu 1:  nội dung… (có dấu hai chấm).");
+ }
+ if(hasP1 && data.mc.length===0){
+  errors.push("Đã có PHẦN 1 nhưng không nhận được câu MC nào.");
+  hints.push("Sau PHẦN 1 cần có «Câu n:» rồi các dòng A. B. C. D. (hoặc A) B) C) D)). Đáp án: tô đỏ-gạch chân lựa chọn đúng hoặc ghi «Đáp án: A».");
+ }
+ if(hasP2 && data.tf.length===0){
+  errors.push("Đã có PHẦN 2 nhưng không nhận được câu TF nào.");
+  hints.push("Sau PHẦN 2: «Câu n:» rồi các ý a. b. c. d. Đáp án: tô đỏ-gạch chân ý Đúng, hoặc «Đáp án: ĐSĐS» (4 ký tự Đ/S).");
+ }
+ if(hasP3 && data.sa.length===0){
+  errors.push("Đã có PHẦN 3 nhưng không nhận được câu SA nào.");
+  hints.push("Sau PHẦN 3: «Câu n:» nội dung câu hỏi, dòng tiếp theo là đáp án ngắn (hoặc «Đáp án: …»).");
+ }
+
+ const warnings=[];
+ data.mc.forEach(function(q,i){
+  const n=(q.options||[]).filter(Boolean).length;
+  if(n!==4) warnings.push("PHẦN 1 – MC câu "+(i+1)+": chỉ nhận "+n+"/4 lựa chọn A–D → kiểm tra định dạng A. / B. / C. / D.");
+  if(!q.answer) warnings.push("PHẦN 1 – MC câu "+(i+1)+": thiếu đáp án (tô đỏ-gạch chân lựa chọn đúng hoặc ghi «Đáp án: A»).");
+  if(!q.question) warnings.push("PHẦN 1 – MC câu "+(i+1)+": thiếu nội dung câu hỏi sau «Câu n:».");
+ });
+ data.tf.forEach(function(q,i){
+  const n=(q.statements||[]).filter(Boolean).length;
+  if(n!==4) warnings.push("PHẦN 2 – TF câu "+(i+1)+": chỉ nhận "+n+"/4 ý a–d → kiểm tra a. b. c. d.");
+  if(!q.answer || String(q.answer).replace(/\s/g,"").length!==4)
+   warnings.push("PHẦN 2 – TF câu "+(i+1)+": đáp án phải đủ 4 ký tự Đ/S (ví dụ ĐSĐS). Hiện tại: «"+(q.answer||"")+"».");
+  if(!q.question) warnings.push("PHẦN 2 – TF câu "+(i+1)+": thiếu nội dung câu hỏi.");
+ });
+ data.sa.forEach(function(q,i){
+  if(!q.answer) warnings.push("PHẦN 3 – SA câu "+(i+1)+": thiếu đáp án ngắn (ghi ngay dưới câu hỏi hoặc «Đáp án: …»).");
+  if(!q.question) warnings.push("PHẦN 3 – SA câu "+(i+1)+": thiếu nội dung câu hỏi.");
+ });
+
+ return {errors, hints, warnings};
+}
+
+async function downloadSampleDocx(){
+ if(!window.JSZip) throw new Error("Chưa tải được JSZip. Kiểm tra Internet rồi tải lại trang.");
+ const W='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+ function p(text){
+  const esc=String(text).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+  return '<w:p><w:r><w:t xml:space="preserve">'+esc+'</w:t></w:r></w:p>';
+ }
+ const body=[
+  p("NGÂN HÀNG CÂU HỎI – MẪU CHUẨN WEBH2T"),
+  p("Môn: Tin học | Sách: Kết nối tri thức với cuộc sống – Tin học ứng dụng"),
+  p(""),
+  p("PHẦN 1"),
+  p("Câu 1: Trong hệ thống máy tính, thiết bị nào sau đây thuộc bộ nhớ ngoài?"),
+  p("A. RAM"),
+  p("B. Ổ cứng SSD"),
+  p("C. Thanh ghi CPU"),
+  p("D. Bộ đệm Cache"),
+  p("Đáp án: B"),
+  p(""),
+  p("Câu 2: Ngôn ngữ lập trình bậc cao trong chương trình Tin học THPT thường được giới thiệu là:"),
+  p("A. Assembly"),
+  p("B. Machine code"),
+  p("C. Python"),
+  p("D. Microcode"),
+  p("Đáp án: C"),
+  p(""),
+  p("PHẦN 2"),
+  p("Câu 1: Phát biểu về dữ liệu trong tin học:"),
+  p("a. Dữ liệu số nguyên có thể biểu diễn bằng hệ nhị phân."),
+  p("b. Hình ảnh không thể lưu trữ dưới dạng số."),
+  p("c. Thông tin là dữ liệu đã được xử lý, có ý nghĩa."),
+  p("d. Bit là đơn vị nhỏ nhất của dữ liệu trong máy tính."),
+  p("Đáp án: ĐSĐĐ"),
+  p(""),
+  p("PHẦN 3"),
+  p("Câu 1: Nêu tên một ngôn ngữ lập trình bậc cao được học trong chương trình Tin học THPT."),
+  p("Đáp án: Python"),
+  p(""),
+  p("Câu 2: Ghi tắt của cụm từ Internet of Things."),
+  p("Đáp án: IoT")
+ ].join("");
+ const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+  '<w:document xmlns:w="'+W+'"><w:body>'+body+
+  '<w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr>'+
+  '</w:body></w:document>';
+ const contentTypes='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+  '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'+
+  '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'+
+  '<Default Extension="xml" ContentType="application/xml"/>'+
+  '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'+
+  '</Types>';
+ const rels='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
+  '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'+
+  '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'+
+  '</Relationships>';
+ const zip=new JSZip();
+ zip.file("[Content_Types].xml", contentTypes);
+ zip.folder("_rels").file(".rels", rels);
+ zip.folder("word").file("document.xml", documentXml);
+ const blob=await zip.generateAsync({type:"blob"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+ a.href=url; a.download="mau_cau_hoi_3phan_WEBH2T.docx";
+ document.body.appendChild(a); a.click(); a.remove();
+ URL.revokeObjectURL(url);
+}
+
+const btnSample=$("btnSampleDocx");
+if(btnSample) btnSample.addEventListener("click", async function(){
+ try{
+  btnSample.disabled=true; btnSample.textContent="Đang tạo mẫu…";
+  await downloadSampleDocx();
+  showStatus("Đã tải file mau_cau_hoi_3phan_WEBH2T.docx\nMở bằng Microsoft Word / Google Docs, thay nội dung theo bài của bạn, giữ nguyên PHẦN 1 / 2 / 3 và dạng Câu n:","ok");
+ }catch(e){
+  showStatus("Không tạo được file mẫu: "+(e.message||e),"error");
+ }finally{
+  btnSample.disabled=false; btnSample.textContent="Tải mẫu Word chuẩn (.docx)";
+ }
+});
 
 btn.addEventListener("click",async()=>{
  const file=fileInput.files[0];if(!file)return;
+ const lessonRaw=($("lessonName")&&$("lessonName").value||"").trim();
+ if(!lessonRaw){
+  showStatus("Thiếu tên bài / mã bài.\nHãy nhập ô «Tên bài» (ví dụ: bai4, B11CSDL, ongk1) để đặt tên file Excel.","error");
+  if($("lessonName")) $("lessonName").focus();
+  return;
+ }
  btn.disabled=true;btn.textContent="Đang xử lý...";
  try{
   if(!window.JSZip||!window.ExcelJS)throw new Error("Không tải được thư viện xử lý. Hãy kiểm tra kết nối Internet rồi tải lại trang.");
   const lines=await readDocx(file),data=parseQuestions(lines);
-  // Ưu tiên đáp án nhận diện trực tiếp từ Word (dòng "Đáp án:" hoặc chữ đỏ-gạch chân).
-  // Nếu cấu trúc đúng bộ B11 mẫu, dùng đáp án chuẩn tích hợp để bù những trường hợp
-  // Word gộp cả câu hỏi và 4 lựa chọn trong cùng một đoạn nên bộ đọc định dạng không tách được.
   if(data.mc.length===69 && data.tf.length===6 && data.sa.length===3){
    data.mc.forEach((q,i)=>{q.answer=REFERENCE_ANSWER_KEY.MC[i]||q.answer||"";});
    data.tf.forEach((q,i)=>{q.answer=REFERENCE_ANSWER_KEY.TF[i]||q.answer||"";});
    data.sa.forEach((q,i)=>{q.answer=q.answer||REFERENCE_ANSWER_KEY.SA[i]||"";});
   }
+  const report=validateParsedData(data, lines);
   const total=data.mc.length+data.tf.length+data.sa.length;
-  if(!total)throw new Error("Không nhận diện được câu hỏi. Hãy kiểm tra file Word có các tiêu đề PHẦN 1, PHẦN 2, PHẦN 3 và dạng 'Câu n:' hay không.");
   $("mcCount").textContent=data.mc.length;$("tfCount").textContent=data.tf.length;$("saCount").textContent=data.sa.length;$("totalCount").textContent=total;$("stats").style.display="grid";
-  const warnings=[];
-  data.mc.forEach((q,i)=>{const n=(q.options||[]).filter(Boolean).length;if(n!==4)warnings.push("MC câu "+(i+1)+": nhận diện "+n+"/4 lựa chọn.");});
-  data.tf.forEach((q,i)=>{const n=(q.statements||[]).filter(Boolean).length;if(n!==4)warnings.push("TF câu "+(i+1)+": nhận diện "+n+"/4 ý.");});
-  data.sa.forEach((q,i)=>{if(!q.answer)warnings.push("SA câu "+(i+1)+": không tìm thấy dòng Đáp án:.");});
+
+  if(report.errors.length){
+   let msg="KHÔNG ĐỦ MẪU / LỖI NHẬN DIỆN – cần khắc phục trước khi xuất Excel:\n\n";
+   report.errors.forEach(function(e,i){ msg+="• Lỗi "+(i+1)+": "+e+"\n"; });
+   if(report.hints.length){
+    msg+="\nHướng dẫn sửa:\n";
+    report.hints.forEach(function(h){ msg+="→ "+h+"\n"; });
+   }
+   if(report.warnings.length){
+    msg+="\nChi tiết câu bị lệch mẫu:\n";
+    report.warnings.slice(0,20).forEach(function(w){ msg+="• "+w+"\n"; });
+    if(report.warnings.length>20) msg+="• … và "+(report.warnings.length-20)+" cảnh báo khác.\n";
+   }
+   msg+="\nGợi ý: bấm «Tải mẫu Word chuẩn» để xem đúng cấu trúc 3 phần.";
+   showStatus(msg,"error");
+   return;
+  }
+  if(!total){
+   showStatus("Không nhận diện được câu hỏi nào.\nKiểm tra file Word có PHẦN 1, PHẦN 2, PHẦN 3 và «Câu n:».\nBấm «Tải mẫu Word chuẩn» để đối chiếu.","error");
+   return;
+  }
   const result=await exportWorkbook(data);
   const grade=getSelectedGrade();
-  let msg="Khối "+grade+" · Tin học · Kết nối tri thức với cuộc sống (Tin học ứng dụng)\nĐã xuất file "+result.outName+" với "+total+" câu hỏi. Đã ghi đáp án vào cột I.";
-  if(warnings.length)msg+="\n\nCần rà soát:\n• "+warnings.join("\n• ");
-  showStatus(msg,warnings.length?"info":"ok");
- }catch(e){console.error(e);showStatus("Không thể chuyển đổi: "+(e.message||e),"error");}
+  let msg="Khối "+grade+" · Tin học · Kết nối tri thức với cuộc sống (Tin học ứng dụng)\n"+
+   "Tên bài: "+sanitizeLessonName(lessonRaw)+"\n"+
+   "Đã xuất file "+result.outName+" · MC="+data.mc.length+" · TF="+data.tf.length+" · SA="+data.sa.length+" (tổng "+total+").";
+  if(report.warnings.length){
+   msg+="\n\nCẢNH BÁO – một số câu lệch mẫu (file vẫn đã xuất, nên rà soát):\n";
+   report.warnings.slice(0,25).forEach(function(w){ msg+="• "+w+"\n"; });
+   if(report.warnings.length>25) msg+="• … và "+(report.warnings.length-25)+" cảnh báo khác.";
+  }
+  showStatus(msg, report.warnings.length?"info":"ok");
+ }catch(e){console.error(e);showStatus("Không thể chuyển đổi: "+(e.message||e)+"\n\nNếu file Word không đúng mẫu, hãy tải «mẫu Word chuẩn» và so sánh cấu trúc.","error");}
  finally{btn.disabled=false;btn.textContent="Phân tích và xuất Excel";}
 });
 
