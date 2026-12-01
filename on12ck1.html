@@ -1284,8 +1284,9 @@ option.locked-option {
   "use strict";
 
   /* ========== CONFIG ========== */
-  const DATA_URL = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap122.xlsx";
-  const DATA_URL_FALLBACK = "https://cdn.jsdelivr.net/gh/webh2t/webh2t.github.io@main/data/ontap122.xlsx";
+  const DATA_URL = "https://webh2t.github.io/data/ontap122.xlsx";
+  const DATA_URL_FALLBACK = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap122.xlsx";
+  const DATA_URL_FALLBACK2 = "https://cdn.jsdelivr.net/gh/webh2t/webh2t.github.io@main/data/ontap122.xlsx";
   const STORAGE_KEY = "webh2t_on12ck1_history";
   const STORAGE_DATE_KEY = "webh2t_on12ck1_history_date";
   const STORAGE_MONTH_KEY = "webh2t_on12ck1_month_class";
@@ -1399,11 +1400,11 @@ option.locked-option {
   async function loadData() {
     showLoading(true);
     setStatus("Đang tải dữ liệu từ GitHub…");
-    const urls = [DATA_URL, DATA_URL_FALLBACK];
+    const urls = [DATA_URL, DATA_URL_FALLBACK, typeof DATA_URL_FALLBACK2 !== "undefined" ? DATA_URL_FALLBACK2 : null].filter(Boolean);
     let lastErr = null;
     for (const url of urls) {
       try {
-        const resp = await fetch(url + "?t=" + Date.now(), { cache: "no-store" });
+        const resp = await fetch(url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now(), { cache: "no-store", mode: "cors" });
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         const buf = await resp.arrayBuffer();
         const wb = XLSX.read(buf, { type: "array" });
@@ -1422,7 +1423,7 @@ option.locked-option {
       }
     }
     showLoading(false);
-    setStatus("Không tải được file ontap122.xlsx. Kiểm tra thư mục data/ trên GitHub.", "error");
+    setStatus("Không tải được file ontap122.xlsx. Kiểm tra data/ontap122.xlsx trên GitHub" + (lastErr ? (" · " + (lastErr.message || lastErr)) : ""), "error");
     console.error(lastErr);
   }
 
@@ -1572,26 +1573,39 @@ option.locked-option {
               if (tm) return String(tm[1]).padStart(2, "0") + ":" + tm[2];
               return s || "";
             }
+            function parseOneDate(str) {
+              str = String(str || "").trim();
+              let m = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+              if (m) return { day: parseInt(m[3],10), month: parseInt(m[2],10), year: parseInt(m[1],10) };
+              m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+              if (m) {
+                let dd = parseInt(m[1],10), mm = parseInt(m[2],10), yy = parseInt(m[3],10);
+                if (yy < 100) yy += 2000;
+                return { day: dd, month: mm, year: yy };
+              }
+              return null;
+            }
             tu = normTime(tu);
             den = normTime(den);
-            // yyyy-mm-dd (Excel serial đã thành chuỗi ISO)
-            let m = ngayRaw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
-            if (m) {
-              map[lop].push({
-                type: "date",
-                day: parseInt(m[3], 10), month: parseInt(m[2], 10), year: parseInt(m[1], 10),
-                start: tu || "00:00",
-                end: den || "23:59"
-              });
+            // Khoảng ngày: 01/12/2026-11/12/2026 hoặc 01/12/2026 đến 11/12/2026
+            const rangeParts = ngayRaw.split(/\s*(?:-|–|—|đến|den|to)\s*/i).map(function (x) { return x.trim(); }).filter(Boolean);
+            if (rangeParts.length === 2) {
+              const a = parseOneDate(rangeParts[0]);
+              const b = parseOneDate(rangeParts[1]);
+              if (a && b) {
+                map[lop].push({
+                  type: "range",
+                  from: a, to: b,
+                  start: tu || "00:00",
+                  end: den || "23:59"
+                });
+              }
             } else {
-              // dd/mm/yyyy or d/m/yyyy
-              m = ngayRaw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-              if (m) {
-                let dd = parseInt(m[1], 10), mm = parseInt(m[2], 10), yy = parseInt(m[3], 10);
-                if (yy < 100) yy += 2000;
+              const one = parseOneDate(ngayRaw);
+              if (one) {
                 map[lop].push({
                   type: "date",
-                  day: dd, month: mm, year: yy,
+                  day: one.day, month: one.month, year: one.year,
                   start: tu || "00:00",
                   end: den || "23:59"
                 });
@@ -1824,6 +1838,12 @@ option.locked-option {
         const mm = String(r.month).padStart(2, "0");
         return dd + "/" + mm + "/" + r.year + " · " + (r.start || "00:00") + "–" + (r.end || "23:59");
       }
+      if (r.type === "range" && r.from && r.to) {
+        const p = function (n) { return String(n).padStart(2, "0"); };
+        return p(r.from.day) + "/" + p(r.from.month) + "/" + r.from.year + " → " +
+          p(r.to.day) + "/" + p(r.to.month) + "/" + r.to.year +
+          " · " + (r.start || "00:00") + "–" + (r.end || "23:59");
+      }
       return "";
     }).filter(Boolean).join(" | ");
   }
@@ -1855,10 +1875,40 @@ option.locked-option {
             dateHit = dateHit || { open: false, reason: "Đã hết ca", nextHint: "Ca kết thúc lúc " + r.end };
           }
         } else {
-          // future date?
           const dt = new Date(r.year, r.month - 1, r.day, parseHM(r.start) / 60, parseHM(r.start) % 60);
           if (dt > d && !nextDate) {
             nextDate = String(r.day).padStart(2, "0") + "/" + String(r.month).padStart(2, "0") + "/" + r.year + " " + r.start;
+          }
+        }
+      } else if (r.type === "range" && r.from && r.to) {
+        const cur = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const fromT = new Date(r.from.year, r.from.month - 1, r.from.day).getTime();
+        const toT = new Date(r.to.year, r.to.month - 1, r.to.day).getTime();
+        const mins = minutesOf(d);
+        const a = parseHM(r.start), b = parseHM(r.end);
+        const pad = function (n) { return String(n).padStart(2, "0"); };
+        const labelTo = pad(r.to.day) + "/" + pad(r.to.month) + "/" + r.to.year + " " + (r.end || "");
+        if (cur < fromT) {
+          dateHit = dateHit || { open: false, reason: "Chưa tới ngày mở", nextHint: "Mở từ " + pad(r.from.day) + "/" + pad(r.from.month) + "/" + r.from.year + " " + r.start };
+          if (!nextDate) nextDate = pad(r.from.day) + "/" + pad(r.from.month) + "/" + r.from.year + " " + r.start;
+        } else if (cur > toT) {
+          dateHit = dateHit || { open: false, reason: "Đã hết hạn mở khóa", nextHint: "Khóa sau " + labelTo };
+        } else if (cur === toT) {
+          // Ngày cuối: chỉ mở đến Giờ đến
+          if (mins < b) {
+            dateHit = { open: true, reason: "Mở đến " + labelTo };
+          } else {
+            dateHit = { open: false, reason: "Đã hết hạn mở khóa", nextHint: "Khóa sau " + labelTo };
+          }
+        } else {
+          // Các ngày trong khoảng (không phải ngày cuối): mở cả ngày theo Giờ từ–đến
+          if (mins >= a && mins < b) {
+            dateHit = { open: true, reason: "Trong lịch mở đến " + labelTo };
+          } else if (mins < a) {
+            dateHit = dateHit || { open: false, reason: "Chưa đến giờ", nextHint: "Mở lúc " + r.start + " hôm nay" };
+          } else {
+            // sau giờ đến trong ngày giữa khoảng → vẫn coi là mở đến hết ngày cuối (nới: mở cả ngày)
+            dateHit = { open: true, reason: "Trong lịch mở đến " + labelTo };
           }
         }
       }
