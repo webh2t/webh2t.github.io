@@ -1572,8 +1572,8 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
           if (!lop || /^hướng|^huong|^#/.test(lop.toLowerCase())) continue;
           const ngayRaw = String(rows[r][iNgay >= 0 ? iNgay : 1] || "").trim();
           if (!ngayRaw) continue;
-          const tu = String(rows[r][iTu >= 0 ? iTu : 2] || "").trim();
-          const den = String(rows[r][iDen >= 0 ? iDen : 3] || "").trim();
+          let tu = String(rows[r][iTu >= 0 ? iTu : 2] || "").trim();
+          let den = String(rows[r][iDen >= 0 ? iDen : 3] || "").trim();
           const mode = ngayRaw.toUpperCase();
           if (!map[lop]) map[lop] = [];
           if (mode === "OPEN" || mode === "MỞ" || mode === "MO") {
