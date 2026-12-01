@@ -1284,10 +1284,11 @@ option.locked-option {
   "use strict";
 
   /* ========== CONFIG ========== */
-  const DATA_URL = "https://webh2t.github.io/data/ontap122.xlsx";
-  const DATA_URL_FALLBACK = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap122.xlsx";
-  const DATA_URL_FALLBACK2 = "https://cdn.jsdelivr.net/gh/webh2t/webh2t.github.io@main/data/ontap122.xlsx";
-  const STORAGE_KEY = "webh2t_on12ck1_history";
+  // Cùng origin GitHub Pages (tránh CORS/403 CDN)
+  const DATA_URL = "data/ontap122.xlsx";
+  const DATA_URL_FALLBACK = "https://webh2t.github.io/data/ontap122.xlsx";
+  const DATA_URL_FALLBACK2 = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap122.xlsx";
+const STORAGE_KEY = "webh2t_on12ck1_history";
   const STORAGE_DATE_KEY = "webh2t_on12ck1_history_date";
   const STORAGE_MONTH_KEY = "webh2t_on12ck1_month_class";
   const MAX_QUESTIONS = 100;
@@ -1399,32 +1400,46 @@ option.locked-option {
   /* ========== LOAD EXCEL ========== */
   async function loadData() {
     showLoading(true);
-    setStatus("Đang tải dữ liệu từ GitHub…");
-    const urls = [DATA_URL, DATA_URL_FALLBACK, typeof DATA_URL_FALLBACK2 !== "undefined" ? DATA_URL_FALLBACK2 : null].filter(Boolean);
-    let lastErr = null;
+    setStatus("Đang tải dữ liệu…");
+    const urls = [DATA_URL, DATA_URL_FALLBACK, DATA_URL_FALLBACK2].filter(Boolean);
+    const errors = [];
     for (const url of urls) {
       try {
-        const resp = await fetch(url + (url.indexOf("?") >= 0 ? "&" : "?") + "t=" + Date.now(), { cache: "no-store", mode: "cors" });
-        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const sep = url.indexOf("?") >= 0 ? "&" : "?";
+        const resp = await fetch(url + sep + "t=" + Date.now(), {
+          cache: "no-store",
+          mode: "cors",
+          credentials: "omit"
+        });
+        if (!resp.ok) {
+          errors.push(url.split("/").pop() + " → HTTP " + resp.status);
+          continue;
+        }
         const buf = await resp.arrayBuffer();
-        const wb = XLSX.read(buf, { type: "array" });
+        if (!buf || buf.byteLength < 50) {
+          errors.push(url + " → file rỗng");
+          continue;
+        }
+        if (typeof XLSX === "undefined") throw new Error("SheetJS chưa tải xong — thử F5");
+        const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
         parseWorkbook(wb);
         dataReady = true;
         setStatus("", "ok");
         populateClassSelect();
         purgeHistoryIfNewDay();
         renderHistory();
-        renderClassMonthStats();
+        if (typeof renderClassMonthStats === "function") renderClassMonthStats();
         showLoading(false);
+        console.log("Excel loaded from", url, buf.byteLength, "bytes");
         return;
       } catch (e) {
-        lastErr = e;
+        errors.push((url || "").split("/").slice(-1)[0] + " → " + (e && e.message ? e.message : e));
         console.warn("Load fail:", url, e);
       }
     }
     showLoading(false);
-    setStatus("Không tải được file ontap122.xlsx. Kiểm tra data/ontap122.xlsx trên GitHub" + (lastErr ? (" · " + (lastErr.message || lastErr)) : ""), "error");
-    console.error(lastErr);
+    setStatus("Không tải được ontap122.xlsx. Thử Ctrl+F5. Chi tiết: " + errors.join(" | "), "error");
+    console.error("All Excel URLs failed", errors);
   }
 
   function findSheet(wb, names) {
