@@ -1657,7 +1657,18 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
       }
 
       // Hỗ trợ cả format cũ (Câu hỏi/Đáp án A…) và mới (Nội dung/A/B/C/D/QID/MC|TF|SA)
-      let iQ = col("câu hỏi", "cau hoi", "nội dung", "noi dung", "question");
+      // Ưu tiên exact "nội dung" trước — tránh khớp nhầm "ảnh câu hỏi" (includes "câu hỏi")
+      let iQ = colExact("nội dung", "noi dung", "câu hỏi", "cau hoi", "question");
+      if (iQ < 0) {
+        for (let hi = 0; hi < header.length; hi++) {
+          const h = header[hi];
+          if ((h.includes("nội dung") || h.includes("noi dung") || h === "câu hỏi" || h === "cau hoi" || h === "question") &&
+              !/ảnh|anh|hình|hinh|image|img|video/.test(h)) {
+            iQ = hi;
+            break;
+          }
+        }
+      }
       let iA = colExact("a", "đáp án a", "dap an a");
       if (iA < 0) iA = col("đáp án a", "dap an a");
       let iB = colExact("b", "đáp án b", "dap an b");
@@ -1671,8 +1682,19 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
       let iId = colExact("qid", "id");
       if (iId < 0) iId = col("qid", "id", "mã câu", "ma cau");
       let iType = col("loại câu", "loai cau", "loại", "loai", "type");
-      let iImg = col("ảnh câu hỏi", "anh cau hoi", "hình câu hỏi", "hình", "hinh", "ảnh", "anh", "image", "img");
-      // tránh nhận nhầm cột Ảnh A khi tìm ảnh câu hỏi: ưu tiên cột không kết thúc bằng a/b/c/d
+      // Ảnh câu hỏi: exact phrase trước, tránh khớp cột Ảnh A/B/C/D
+      let iImg = colExact("ảnh câu hỏi", "anh cau hoi", "hình câu hỏi", "hinh cau hoi");
+      if (iImg < 0) {
+        for (let hi = 0; hi < header.length; hi++) {
+          const h = header[hi];
+          if ((h.includes("ảnh câu") || h.includes("anh cau") || h.includes("hình câu") || h.includes("hinh cau") ||
+               (h === "ảnh" || h === "anh" || h === "hình" || h === "hinh" || h === "image" || h === "img")) &&
+              !/[abcd]$/.test(h) && !/\s[abcd]$/.test(h) && !h.includes(" a") && !h.includes(" b") && !h.includes(" c") && !h.includes(" d")) {
+            iImg = hi;
+            break;
+          }
+        }
+      }
       let iVid = col("video câu hỏi", "video cau hoi", "video", "clip", "youtube");
       let iImgA = col("ảnh a", "anh a", "hình a", "hinh a", "image a", "img a");
       let iImgB = col("ảnh b", "anh b", "hình b", "hinh b", "image b", "img b");
@@ -1680,10 +1702,10 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
       let iImgD = col("ảnh d", "anh d", "hình d", "hinh d", "image d", "img d");
 
       // Format mới: QID | Phần | Loại | Nội dung | A | B | C | D | Đáp án | ...
-      if (iQ < 0 && header.some(h => h.includes("nội dung") || h.includes("noi dung"))) {
-        iQ = header.findIndex(h => h.includes("nội dung") || h.includes("noi dung"));
+      if (iQ < 0 && header.some(h => (h.includes("nội dung") || h.includes("noi dung")) && !/ảnh|anh|hình|hinh|image|img|video/.test(h))) {
+        iQ = header.findIndex(h => (h.includes("nội dung") || h.includes("noi dung")) && !/ảnh|anh|hình|hinh|image|img|video/.test(h));
       }
-      if (iQ < 0) iQ = 0;
+      if (iQ < 0) iQ = 3; // mặc định cột Nội dung (index 3) theo format ontap122
       if (iA < 0) iA = header.indexOf("a") >= 0 ? header.indexOf("a") : 4;
       if (iB < 0) iB = header.indexOf("b") >= 0 ? header.indexOf("b") : 5;
       if (iC < 0) iC = header.indexOf("c") >= 0 ? header.indexOf("c") : 6;
