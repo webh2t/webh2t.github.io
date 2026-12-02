@@ -1348,10 +1348,10 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
   }
 
   function normalizeType(t) {
-    t = String(t || "").trim().toLowerCase();
-    if (/^mc$|mcq|trắc nghiệm|trac nghiem|tn|multiple|trắc/.test(t)) return "mcq";
-    if (/^tf$|đúng.?sai|dung.?sai|true.?false|đ\/s|d\/s/.test(t)) return "tf";
-    if (/^sa$|short|ngắn|ngan|điền|dien|trả lời ngắn/.test(t)) return "short";
+    t = String(t || "").trim().toLowerCase().normalize("NFC");
+    if (t === "mc" || t === "mcq" || t === "m" || t.indexOf("trắc") >= 0 || t.indexOf("trac") >= 0 || t === "tn" || t.indexOf("multiple") >= 0) return "mcq";
+    if (t === "tf" || t.indexOf("đúng") >= 0 || t.indexOf("dung") >= 0 || t.indexOf("true") >= 0 || t === "đ/s" || t === "d/s") return "tf";
+    if (t === "sa" || t === "short" || t.indexOf("ngắn") >= 0 || t.indexOf("ngan") >= 0 || t.indexOf("điền") >= 0 || t.indexOf("dien") >= 0) return "short";
     return "mcq";
   }
 
@@ -1632,189 +1632,146 @@ const STORAGE_KEY = "webh2t_on12ck1_history";
       }
     }
 
-// --- CAUHOI ---
+
+    // --- CAUHOI ---
     const shCH = findSheet(wb, ["CAUHOI", "CauHoi", "Câu hỏi", "Questions", "cauhoi"]);
     if (shCH) {
-      const rows = XLSX.utils.sheet_to_json(shCH, { header: 1, defval: "" });
-      if (rows.length < 2) {
-        /* sheet câu hỏi rỗng */
-      } else {
+      const rows = XLSX.utils.sheet_to_json(shCH, { header: 1, defval: "", raw: false });
+      if (rows && rows.length >= 2) {
+        const header = rows[0].map(function (c) {
+          return String(c || "").trim().toLowerCase().normalize("NFC");
+        });
 
-      const header = rows[0].map(c => String(c || "").trim().toLowerCase());
-      function colExact(...keys) {
-        for (const k of keys) {
-          const i = header.findIndex(h => h === k);
-          if (i >= 0) return i;
-        }
-        return -1;
-      }
-      function col(...keys) {
-        for (const k of keys) {
-          const i = header.findIndex(h => h === k || h.includes(k));
-          if (i >= 0) return i;
-        }
-        return -1;
-      }
-
-      // Hỗ trợ cả format cũ (Câu hỏi/Đáp án A…) và mới (Nội dung/A/B/C/D/QID/MC|TF|SA)
-      // Ưu tiên exact "nội dung" trước — tránh khớp nhầm "ảnh câu hỏi" (includes "câu hỏi")
-      let iQ = colExact("nội dung", "noi dung", "câu hỏi", "cau hoi", "question");
-      if (iQ < 0) {
-        for (let hi = 0; hi < header.length; hi++) {
-          const h = header[hi];
-          if ((h.includes("nội dung") || h.includes("noi dung") || h === "câu hỏi" || h === "cau hoi" || h === "question") &&
-              !/ảnh|anh|hình|hinh|image|img|video/.test(h)) {
-            iQ = hi;
-            break;
+        function findCol(exactList, includeList, excludeRe) {
+          var e, i, k, h;
+          for (e = 0; e < exactList.length; e++) {
+            k = exactList[e];
+            i = header.findIndex(function (h) { return h === k; });
+            if (i >= 0) return i;
           }
-        }
-      }
-      let iA = colExact("a", "đáp án a", "dap an a");
-      if (iA < 0) iA = col("đáp án a", "dap an a");
-      let iB = colExact("b", "đáp án b", "dap an b");
-      if (iB < 0) iB = col("đáp án b", "dap an b");
-      let iC = colExact("c", "đáp án c", "dap an c");
-      if (iC < 0) iC = col("đáp án c", "dap an c");
-      let iD = colExact("d", "đáp án d", "dap an d");
-      if (iD < 0) iD = col("đáp án d", "dap an d");
-      let iAns = col("đáp án đúng", "dap an dung", "answer", "correct");
-      if (iAns < 0) iAns = colExact("đáp án", "dap an");
-      let iId = colExact("qid", "id");
-      if (iId < 0) iId = col("qid", "id", "mã câu", "ma cau");
-      let iType = col("loại câu", "loai cau", "loại", "loai", "type");
-      // Ảnh câu hỏi: exact phrase trước, tránh khớp cột Ảnh A/B/C/D
-      let iImg = colExact("ảnh câu hỏi", "anh cau hoi", "hình câu hỏi", "hinh cau hoi");
-      if (iImg < 0) {
-        for (let hi = 0; hi < header.length; hi++) {
-          const h = header[hi];
-          if ((h.includes("ảnh câu") || h.includes("anh cau") || h.includes("hình câu") || h.includes("hinh cau") ||
-               (h === "ảnh" || h === "anh" || h === "hình" || h === "hinh" || h === "image" || h === "img")) &&
-              !/[abcd]$/.test(h) && !/\s[abcd]$/.test(h) && !h.includes(" a") && !h.includes(" b") && !h.includes(" c") && !h.includes(" d")) {
-            iImg = hi;
-            break;
-          }
-        }
-      }
-      let iVid = col("video câu hỏi", "video cau hoi", "video", "clip", "youtube");
-      let iImgA = col("ảnh a", "anh a", "hình a", "hinh a", "image a", "img a");
-      let iImgB = col("ảnh b", "anh b", "hình b", "hinh b", "image b", "img b");
-      let iImgC = col("ảnh c", "anh c", "hình c", "hinh c", "image c", "img c");
-      let iImgD = col("ảnh d", "anh d", "hình d", "hinh d", "image d", "img d");
-
-      // Format mới: QID | Phần | Loại | Nội dung | A | B | C | D | Đáp án | ...
-      if (iQ < 0 && header.some(h => (h.includes("nội dung") || h.includes("noi dung")) && !/ảnh|anh|hình|hinh|image|img|video/.test(h))) {
-        iQ = header.findIndex(h => (h.includes("nội dung") || h.includes("noi dung")) && !/ảnh|anh|hình|hinh|image|img|video/.test(h));
-      }
-      if (iQ < 0) iQ = 3; // mặc định cột Nội dung (index 3) theo format ontap122
-      if (iA < 0) iA = header.indexOf("a") >= 0 ? header.indexOf("a") : 4;
-      if (iB < 0) iB = header.indexOf("b") >= 0 ? header.indexOf("b") : 5;
-      if (iC < 0) iC = header.indexOf("c") >= 0 ? header.indexOf("c") : 6;
-      if (iD < 0) iD = header.indexOf("d") >= 0 ? header.indexOf("d") : 7;
-      if (iAns < 0) iAns = 8;
-      if (iId < 0) iId = 0;
-      if (iType < 0) iType = 2;
-
-      for (let r = 1; r < rows.length; r++) {
-        const row = rows[r];
-        const text = String(row[iQ] || "").trim();
-        if (!text) continue;
-
-        const type = normalizeType(row[iType]);
-        const id = String(row[iId] || ("Q" + r)).trim();
-        const ansRaw = String(row[iAns] || "").trim();
-        const image = String(row[iImg] || "").trim();
-        const video = String(row[iVid] || "").trim();
-        const optionImages = [
-          String(row[iImgA] || "").trim(),
-          String(row[iImgB] || "").trim(),
-          String(row[iImgC] || "").trim(),
-          String(row[iImgD] || "").trim()
-        ];
-
-        if (type === "mcq") {
-          const opts = [
-            String(row[iA] || "").trim(),
-            String(row[iB] || "").trim(),
-            String(row[iC] || "").trim(),
-            String(row[iD] || "").trim()
-          ];
-          // correct letter or full text
-          let correctLetter = ansRaw.toUpperCase().charAt(0);
-          if (!/[ABCD]/.test(correctLetter)) {
-            // match by content
-            const idx = opts.findIndex(o => o.toLowerCase() === ansRaw.toLowerCase());
-            correctLetter = idx >= 0 ? "ABCD"[idx] : "A";
-          }
-          allQuestions.push({
-            id, type: "mcq", text,
-            options: opts.filter(Boolean).length ? opts : ["A", "B", "C", "D"],
-            correct: correctLetter,
-            image, video,
-            optionImages
-          });
-        } else if (type === "tf") {
-          // Ưu tiên lấy ý từ cột A/B/C/D (định dạng Excel ontap121)
-          const colStmts = [
-            String(row[iA] || "").trim(),
-            String(row[iB] || "").trim(),
-            String(row[iC] || "").trim(),
-            String(row[iD] || "").trim()
-          ].filter(Boolean);
-          const ansClean = ansRaw.replace(/[^ĐđDSdsTt01]/g, "");
-          function tfCorrect(i) {
-            const ch = ansClean.charAt(i) || "";
-            return isTrue(ch);
-          }
-          if (colStmts.length >= 2) {
-            // Nhiều ý: tiêu đề = Câu hỏi, các ý = A/B/C/D
-            const stmts = colStmts.map(function (p, i) {
-              return { text: p, correct: tfCorrect(i) };
-            });
-            allQuestions.push({ id, type: "tf", text: text, statements: stmts, image, video, optionImages });
-          } else {
-            // Tách theo | hoặc xuống dòng trong cột Câu hỏi
-            const parts = text.split(/\n|\|/).map(function (s) { return s.trim(); }).filter(Boolean);
-            if (parts.length > 1) {
-              const title = parts[0];
-              const body = parts.slice(1);
-              // Nếu phần đầu ngắn giống tiêu đề và còn các ý sau
-              const stmts = (body.length ? body : parts).map(function (p, i) {
-                return { text: p, correct: tfCorrect(i) };
-              });
-              allQuestions.push({
-                id, type: "tf",
-                text: body.length ? title : text,
-                statements: stmts,
-                image, video, optionImages
-              });
-            } else if (colStmts.length === 1) {
-              allQuestions.push({
-                id, type: "tf", text: text,
-                statements: [{ text: colStmts[0], correct: isTrue(ansRaw) }],
-                image, video, optionImages
-              });
-            } else {
-              // Đúng/Sai đơn: nội dung chính là câu hỏi
-              allQuestions.push({
-                id, type: "tf", text: text,
-                statements: [{ text: text, correct: isTrue(ansRaw) }],
-                image, video, optionImages
-              });
+          if (includeList && includeList.length) {
+            for (i = 0; i < header.length; i++) {
+              h = header[i];
+              if (excludeRe && excludeRe.test(h)) continue;
+              for (e = 0; e < includeList.length; e++) {
+                if (h.indexOf(includeList[e]) >= 0) return i;
+              }
             }
           }
-        } else {
-          // short
-          const corrects = ansRaw.split(/[|;]/).map(s => s.trim()).filter(Boolean);
-          allQuestions.push({
-            id, type: "short", text,
-            correct: corrects.length ? corrects : [ansRaw],
-            image, video, optionImages
+          return -1;
+        }
+
+        var iQ = findCol(["nội dung", "noi dung", "câu hỏi", "cau hoi", "question"], ["nội dung", "noi dung", "câu hỏi", "cau hoi"], /ảnh|anh|hình|hinh|image|img|video/);
+        var iA = findCol(["a", "đáp án a", "dap an a"], null, null);
+        var iB = findCol(["b", "đáp án b", "dap an b"], null, null);
+        var iC = findCol(["c", "đáp án c", "dap an c"], null, null);
+        var iD = findCol(["d", "đáp án d", "dap an d"], null, null);
+        var iAns = findCol(["đáp án đúng", "dap an dung", "answer", "correct"], null, null);
+        if (iAns < 0) {
+          iAns = header.findIndex(function (h) {
+            return (h === "đáp án" || h === "dap an") && h.indexOf(" a") < 0 && h.indexOf(" b") < 0;
           });
         }
+        var iId = findCol(["qid", "id"], ["qid"], null);
+        var iType = findCol(["loại câu", "loai cau", "loại", "loai", "type"], ["loại", "loai", "type"], null);
+        var iImg = findCol(["ảnh câu hỏi", "anh cau hoi", "hình câu hỏi"], ["ảnh câu", "anh cau", "hình câu"], null);
+        var iVid = findCol(["video câu hỏi", "video cau hoi", "video"], ["video"], null);
+        var iImgA = findCol(["ảnh a", "anh a", "hình a"], null, null);
+        var iImgB = findCol(["ảnh b", "anh b", "hình b"], null, null);
+        var iImgC = findCol(["ảnh c", "anh c", "hình c"], null, null);
+        var iImgD = findCol(["ảnh d", "anh d", "hình d"], null, null);
+
+        // Fallback positional: QID|Phần|Loại|Nội dung|A|B|C|D|Đáp án
+        if (iQ < 0) iQ = 3;
+        if (iA < 0) iA = 4;
+        if (iB < 0) iB = 5;
+        if (iC < 0) iC = 6;
+        if (iD < 0) iD = 7;
+        if (iAns < 0) iAns = 8;
+        if (iId < 0) iId = 0;
+        if (iType < 0) iType = 2;
+
+        console.log("CAUHOI header:", header);
+        console.log("CAUHOI cols:", { iQ: iQ, iA: iA, iB: iB, iC: iC, iD: iD, iAns: iAns, iId: iId, iType: iType });
+
+        for (var r = 1; r < rows.length; r++) {
+          var row = rows[r];
+          if (!row || !row.length) continue;
+          var text = String(row[iQ] != null ? row[iQ] : "").trim();
+          if (!text) continue;
+
+          var type = normalizeType(row[iType]);
+          var id = String(row[iId] != null && String(row[iId]).trim() !== "" ? row[iId] : ("Q" + r)).trim();
+          var ansRaw = String(row[iAns] != null ? row[iAns] : "").trim();
+          var image = iImg >= 0 ? String(row[iImg] != null ? row[iImg] : "").trim() : "";
+          var video = iVid >= 0 ? String(row[iVid] != null ? row[iVid] : "").trim() : "";
+          var optionImages = [
+            iImgA >= 0 ? String(row[iImgA] != null ? row[iImgA] : "").trim() : "",
+            iImgB >= 0 ? String(row[iImgB] != null ? row[iImgB] : "").trim() : "",
+            iImgC >= 0 ? String(row[iImgC] != null ? row[iImgC] : "").trim() : "",
+            iImgD >= 0 ? String(row[iImgD] != null ? row[iImgD] : "").trim() : ""
+          ];
+
+          if (type === "mcq") {
+            var opts = [
+              String(row[iA] != null ? row[iA] : "").trim(),
+              String(row[iB] != null ? row[iB] : "").trim(),
+              String(row[iC] != null ? row[iC] : "").trim(),
+              String(row[iD] != null ? row[iD] : "").trim()
+            ];
+            var correctLetter = ansRaw.toUpperCase().charAt(0);
+            if (!/[ABCD]/.test(correctLetter)) {
+              var idx = opts.findIndex(function (o) { return o.toLowerCase() === ansRaw.toLowerCase(); });
+              correctLetter = idx >= 0 ? "ABCD".charAt(idx) : "A";
+            }
+            allQuestions.push({
+              id: id, type: "mcq", text: text,
+              options: opts.filter(Boolean).length ? opts : ["A", "B", "C", "D"],
+              correct: correctLetter,
+              image: image, video: video, optionImages: optionImages
+            });
+          } else if (type === "tf") {
+            var colStmts = [
+              String(row[iA] != null ? row[iA] : "").trim(),
+              String(row[iB] != null ? row[iB] : "").trim(),
+              String(row[iC] != null ? row[iC] : "").trim(),
+              String(row[iD] != null ? row[iD] : "").trim()
+            ].filter(Boolean);
+            var ansClean = String(ansRaw).replace(/[^ĐđDSdsTtFf01]/g, "");
+            function tfCorrectAt(i) {
+              var ch = (ansClean.charAt(i) || "").toUpperCase();
+              return ch === "Đ" || ch === "D" || ch === "T" || ch === "1";
+            }
+            if (colStmts.length >= 1) {
+              allQuestions.push({
+                id: id, type: "tf", text: text,
+                statements: colStmts.map(function (p, i) { return { text: p, correct: tfCorrectAt(i) }; }),
+                image: image, video: video, optionImages: optionImages
+              });
+            } else {
+              allQuestions.push({
+                id: id, type: "tf", text: text,
+                statements: [{ text: text, correct: isTrue(ansRaw) }],
+                image: image, video: video, optionImages: optionImages
+              });
+            }
+          } else {
+            var corrects = ansRaw.split(/[|;]/).map(function (s) { return s.trim(); }).filter(Boolean);
+            allQuestions.push({
+              id: id, type: "short", text: text,
+              correct: corrects.length ? corrects : [ansRaw],
+              image: image, video: video, optionImages: optionImages
+            });
+          }
+        }
+        console.log("CAUHOI parsed:", allQuestions.length, "questions");
+      } else {
+        console.warn("CAUHOI empty");
       }
+    } else {
+      console.warn("CAUHOI sheet not found", wb.SheetNames);
     }
 
-    } // end if (shCH)
 
     console.log("Loaded students:", Object.keys(studentsByClass).length, "classes,",
       allQuestions.length, "questions (mcq/tf/short)");
