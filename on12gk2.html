@@ -1284,9 +1284,11 @@ option.locked-option {
   "use strict";
 
   /* ========== CONFIG ========== */
-  const DATA_URL = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap123.xlsx";
-  const DATA_URL_FALLBACK = "https://cdn.jsdelivr.net/gh/webh2t/webh2t.github.io@main/data/ontap123.xlsx";
-  const STORAGE_KEY = "webh2t_on12gk2_history";
+  // Cùng origin GitHub Pages (tránh CORS/403 CDN)
+  const DATA_URL = "data/ontap123.xlsx";
+  const DATA_URL_FALLBACK = "https://webh2t.github.io/data/ontap123.xlsx";
+  const DATA_URL_FALLBACK2 = "https://raw.githubusercontent.com/webh2t/webh2t.github.io/main/data/ontap123.xlsx";
+const STORAGE_KEY = "webh2t_on12gk2_history";
   const STORAGE_DATE_KEY = "webh2t_on12gk2_history_date";
   const STORAGE_MONTH_KEY = "webh2t_on12gk2_month_class";
   const MAX_QUESTIONS = 100;
@@ -1346,10 +1348,10 @@ option.locked-option {
   }
 
   function normalizeType(t) {
-    t = String(t || "").trim().toLowerCase();
-    if (/^mc$|mcq|trắc nghiệm|trac nghiem|tn|multiple|trắc/.test(t)) return "mcq";
-    if (/^tf$|đúng.?sai|dung.?sai|true.?false|đ\/s|d\/s/.test(t)) return "tf";
-    if (/^sa$|short|ngắn|ngan|điền|dien|trả lời ngắn/.test(t)) return "short";
+    t = String(t || "").trim().toLowerCase().normalize("NFC");
+    if (t === "mc" || t === "mcq" || t === "m" || t.indexOf("trắc") >= 0 || t.indexOf("trac") >= 0 || t === "tn" || t.indexOf("multiple") >= 0) return "mcq";
+    if (t === "tf" || t.indexOf("đúng") >= 0 || t.indexOf("dung") >= 0 || t.indexOf("true") >= 0 || t === "đ/s" || t === "d/s") return "tf";
+    if (t === "sa" || t === "short" || t.indexOf("ngắn") >= 0 || t.indexOf("ngan") >= 0 || t.indexOf("điền") >= 0 || t.indexOf("dien") >= 0) return "short";
     return "mcq";
   }
 
@@ -1398,32 +1400,46 @@ option.locked-option {
   /* ========== LOAD EXCEL ========== */
   async function loadData() {
     showLoading(true);
-    setStatus("Đang tải dữ liệu từ GitHub…");
-    const urls = [DATA_URL, DATA_URL_FALLBACK];
-    let lastErr = null;
+    setStatus("Đang tải dữ liệu…");
+    const urls = [DATA_URL, DATA_URL_FALLBACK, DATA_URL_FALLBACK2].filter(Boolean);
+    const errors = [];
     for (const url of urls) {
       try {
-        const resp = await fetch(url + "?t=" + Date.now(), { cache: "no-store" });
-        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        const sep = url.indexOf("?") >= 0 ? "&" : "?";
+        const resp = await fetch(url + sep + "t=" + Date.now(), {
+          cache: "no-store",
+          mode: "cors",
+          credentials: "omit"
+        });
+        if (!resp.ok) {
+          errors.push(url.split("/").pop() + " → HTTP " + resp.status);
+          continue;
+        }
         const buf = await resp.arrayBuffer();
-        const wb = XLSX.read(buf, { type: "array" });
+        if (!buf || buf.byteLength < 50) {
+          errors.push(url + " → file rỗng");
+          continue;
+        }
+        if (typeof XLSX === "undefined") throw new Error("SheetJS chưa tải xong — thử F5");
+        const wb = XLSX.read(new Uint8Array(buf), { type: "array" });
         parseWorkbook(wb);
         dataReady = true;
         setStatus("", "ok");
         populateClassSelect();
         purgeHistoryIfNewDay();
         renderHistory();
-        renderClassMonthStats();
+        if (typeof renderClassMonthStats === "function") renderClassMonthStats();
         showLoading(false);
+        console.log("Excel loaded from", url, buf.byteLength, "bytes");
         return;
       } catch (e) {
-        lastErr = e;
+        errors.push((url || "").split("/").slice(-1)[0] + " → " + (e && e.message ? e.message : e));
         console.warn("Load fail:", url, e);
       }
     }
     showLoading(false);
-    setStatus("Không tải được file ontap123.xlsx. Kiểm tra thư mục data/ trên GitHub.", "error");
-    console.error(lastErr);
+    setStatus("Không tải được ontap123.xlsx. Thử Ctrl+F5. Chi tiết: " + errors.join(" | "), "error");
+    console.error("All Excel URLs failed", errors);
   }
 
   function findSheet(wb, names) {
@@ -1556,8 +1572,8 @@ option.locked-option {
           if (!lop || /^hướng|^huong|^#/.test(lop.toLowerCase())) continue;
           const ngayRaw = String(rows[r][iNgay >= 0 ? iNgay : 1] || "").trim();
           if (!ngayRaw) continue;
-          const tu = String(rows[r][iTu >= 0 ? iTu : 2] || "").trim();
-          const den = String(rows[r][iDen >= 0 ? iDen : 3] || "").trim();
+          let tu = String(rows[r][iTu >= 0 ? iTu : 2] || "").trim();
+          let den = String(rows[r][iDen >= 0 ? iDen : 3] || "").trim();
           const mode = ngayRaw.toUpperCase();
           if (!map[lop]) map[lop] = [];
           if (mode === "OPEN" || mode === "MỞ" || mode === "MO") {
@@ -1572,26 +1588,39 @@ option.locked-option {
               if (tm) return String(tm[1]).padStart(2, "0") + ":" + tm[2];
               return s || "";
             }
+            function parseOneDate(str) {
+              str = String(str || "").trim();
+              let m = str.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
+              if (m) return { day: parseInt(m[3],10), month: parseInt(m[2],10), year: parseInt(m[1],10) };
+              m = str.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+              if (m) {
+                let dd = parseInt(m[1],10), mm = parseInt(m[2],10), yy = parseInt(m[3],10);
+                if (yy < 100) yy += 2000;
+                return { day: dd, month: mm, year: yy };
+              }
+              return null;
+            }
             tu = normTime(tu);
             den = normTime(den);
-            // yyyy-mm-dd (Excel serial đã thành chuỗi ISO)
-            let m = ngayRaw.match(/^(\d{4})[\/\-](\d{1,2})[\/\-](\d{1,2})/);
-            if (m) {
-              map[lop].push({
-                type: "date",
-                day: parseInt(m[3], 10), month: parseInt(m[2], 10), year: parseInt(m[1], 10),
-                start: tu || "00:00",
-                end: den || "23:59"
-              });
+            // Khoảng ngày: 01/12/2026-11/12/2026 hoặc 01/12/2026 đến 11/12/2026
+            const rangeParts = ngayRaw.split(/\s*(?:-|–|—|đến|den|to)\s*/i).map(function (x) { return x.trim(); }).filter(Boolean);
+            if (rangeParts.length === 2) {
+              const a = parseOneDate(rangeParts[0]);
+              const b = parseOneDate(rangeParts[1]);
+              if (a && b) {
+                map[lop].push({
+                  type: "range",
+                  from: a, to: b,
+                  start: tu || "00:00",
+                  end: den || "23:59"
+                });
+              }
             } else {
-              // dd/mm/yyyy or d/m/yyyy
-              m = ngayRaw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
-              if (m) {
-                let dd = parseInt(m[1], 10), mm = parseInt(m[2], 10), yy = parseInt(m[3], 10);
-                if (yy < 100) yy += 2000;
+              const one = parseOneDate(ngayRaw);
+              if (one) {
                 map[lop].push({
                   type: "date",
-                  day: dd, month: mm, year: yy,
+                  day: one.day, month: one.month, year: one.year,
                   start: tu || "00:00",
                   end: den || "23:59"
                 });
@@ -1603,167 +1632,146 @@ option.locked-option {
       }
     }
 
-// --- CAUHOI ---
+
+    // --- CAUHOI ---
     const shCH = findSheet(wb, ["CAUHOI", "CauHoi", "Câu hỏi", "Questions", "cauhoi"]);
     if (shCH) {
-      const rows = XLSX.utils.sheet_to_json(shCH, { header: 1, defval: "" });
-      if (rows.length < 2) {
-        /* sheet câu hỏi rỗng */
-      } else {
+      const rows = XLSX.utils.sheet_to_json(shCH, { header: 1, defval: "", raw: false });
+      if (rows && rows.length >= 2) {
+        const header = rows[0].map(function (c) {
+          return String(c || "").trim().toLowerCase().normalize("NFC");
+        });
 
-      const header = rows[0].map(c => String(c || "").trim().toLowerCase());
-      function colExact(...keys) {
-        for (const k of keys) {
-          const i = header.findIndex(h => h === k);
-          if (i >= 0) return i;
-        }
-        return -1;
-      }
-      function col(...keys) {
-        for (const k of keys) {
-          const i = header.findIndex(h => h === k || h.includes(k));
-          if (i >= 0) return i;
-        }
-        return -1;
-      }
-
-      // Hỗ trợ cả format cũ (Câu hỏi/Đáp án A…) và mới (Nội dung/A/B/C/D/QID/MC|TF|SA)
-      let iQ = col("câu hỏi", "cau hoi", "nội dung", "noi dung", "question");
-      let iA = colExact("a", "đáp án a", "dap an a");
-      if (iA < 0) iA = col("đáp án a", "dap an a");
-      let iB = colExact("b", "đáp án b", "dap an b");
-      if (iB < 0) iB = col("đáp án b", "dap an b");
-      let iC = colExact("c", "đáp án c", "dap an c");
-      if (iC < 0) iC = col("đáp án c", "dap an c");
-      let iD = colExact("d", "đáp án d", "dap an d");
-      if (iD < 0) iD = col("đáp án d", "dap an d");
-      let iAns = col("đáp án đúng", "dap an dung", "answer", "correct");
-      if (iAns < 0) iAns = colExact("đáp án", "dap an");
-      let iId = colExact("qid", "id");
-      if (iId < 0) iId = col("qid", "id", "mã câu", "ma cau");
-      let iType = col("loại câu", "loai cau", "loại", "loai", "type");
-      let iImg = col("ảnh câu hỏi", "anh cau hoi", "hình câu hỏi", "hình", "hinh", "ảnh", "anh", "image", "img");
-      // tránh nhận nhầm cột Ảnh A khi tìm ảnh câu hỏi: ưu tiên cột không kết thúc bằng a/b/c/d
-      let iVid = col("video câu hỏi", "video cau hoi", "video", "clip", "youtube");
-      let iImgA = col("ảnh a", "anh a", "hình a", "hinh a", "image a", "img a");
-      let iImgB = col("ảnh b", "anh b", "hình b", "hinh b", "image b", "img b");
-      let iImgC = col("ảnh c", "anh c", "hình c", "hinh c", "image c", "img c");
-      let iImgD = col("ảnh d", "anh d", "hình d", "hinh d", "image d", "img d");
-
-      // Format mới: QID | Phần | Loại | Nội dung | A | B | C | D | Đáp án | ...
-      if (iQ < 0 && header.some(h => h.includes("nội dung") || h.includes("noi dung"))) {
-        iQ = header.findIndex(h => h.includes("nội dung") || h.includes("noi dung"));
-      }
-      if (iQ < 0) iQ = 0;
-      if (iA < 0) iA = header.indexOf("a") >= 0 ? header.indexOf("a") : 4;
-      if (iB < 0) iB = header.indexOf("b") >= 0 ? header.indexOf("b") : 5;
-      if (iC < 0) iC = header.indexOf("c") >= 0 ? header.indexOf("c") : 6;
-      if (iD < 0) iD = header.indexOf("d") >= 0 ? header.indexOf("d") : 7;
-      if (iAns < 0) iAns = 8;
-      if (iId < 0) iId = 0;
-      if (iType < 0) iType = 2;
-
-      for (let r = 1; r < rows.length; r++) {
-        const row = rows[r];
-        const text = String(row[iQ] || "").trim();
-        if (!text) continue;
-
-        const type = normalizeType(row[iType]);
-        const id = String(row[iId] || ("Q" + r)).trim();
-        const ansRaw = String(row[iAns] || "").trim();
-        const image = String(row[iImg] || "").trim();
-        const video = String(row[iVid] || "").trim();
-        const optionImages = [
-          String(row[iImgA] || "").trim(),
-          String(row[iImgB] || "").trim(),
-          String(row[iImgC] || "").trim(),
-          String(row[iImgD] || "").trim()
-        ];
-
-        if (type === "mcq") {
-          const opts = [
-            String(row[iA] || "").trim(),
-            String(row[iB] || "").trim(),
-            String(row[iC] || "").trim(),
-            String(row[iD] || "").trim()
-          ];
-          // correct letter or full text
-          let correctLetter = ansRaw.toUpperCase().charAt(0);
-          if (!/[ABCD]/.test(correctLetter)) {
-            // match by content
-            const idx = opts.findIndex(o => o.toLowerCase() === ansRaw.toLowerCase());
-            correctLetter = idx >= 0 ? "ABCD"[idx] : "A";
+        function findCol(exactList, includeList, excludeRe) {
+          var e, i, k, h;
+          for (e = 0; e < exactList.length; e++) {
+            k = exactList[e];
+            i = header.findIndex(function (h) { return h === k; });
+            if (i >= 0) return i;
           }
-          allQuestions.push({
-            id, type: "mcq", text,
-            options: opts.filter(Boolean).length ? opts : ["A", "B", "C", "D"],
-            correct: correctLetter,
-            image, video,
-            optionImages
-          });
-        } else if (type === "tf") {
-          // Ưu tiên lấy ý từ cột A/B/C/D (định dạng Excel ontap121)
-          const colStmts = [
-            String(row[iA] || "").trim(),
-            String(row[iB] || "").trim(),
-            String(row[iC] || "").trim(),
-            String(row[iD] || "").trim()
-          ].filter(Boolean);
-          const ansClean = ansRaw.replace(/[^ĐđDSdsTt01]/g, "");
-          function tfCorrect(i) {
-            const ch = ansClean.charAt(i) || "";
-            return isTrue(ch);
-          }
-          if (colStmts.length >= 2) {
-            // Nhiều ý: tiêu đề = Câu hỏi, các ý = A/B/C/D
-            const stmts = colStmts.map(function (p, i) {
-              return { text: p, correct: tfCorrect(i) };
-            });
-            allQuestions.push({ id, type: "tf", text: text, statements: stmts, image, video, optionImages });
-          } else {
-            // Tách theo | hoặc xuống dòng trong cột Câu hỏi
-            const parts = text.split(/\n|\|/).map(function (s) { return s.trim(); }).filter(Boolean);
-            if (parts.length > 1) {
-              const title = parts[0];
-              const body = parts.slice(1);
-              // Nếu phần đầu ngắn giống tiêu đề và còn các ý sau
-              const stmts = (body.length ? body : parts).map(function (p, i) {
-                return { text: p, correct: tfCorrect(i) };
-              });
-              allQuestions.push({
-                id, type: "tf",
-                text: body.length ? title : text,
-                statements: stmts,
-                image, video, optionImages
-              });
-            } else if (colStmts.length === 1) {
-              allQuestions.push({
-                id, type: "tf", text: text,
-                statements: [{ text: colStmts[0], correct: isTrue(ansRaw) }],
-                image, video, optionImages
-              });
-            } else {
-              // Đúng/Sai đơn: nội dung chính là câu hỏi
-              allQuestions.push({
-                id, type: "tf", text: text,
-                statements: [{ text: text, correct: isTrue(ansRaw) }],
-                image, video, optionImages
-              });
+          if (includeList && includeList.length) {
+            for (i = 0; i < header.length; i++) {
+              h = header[i];
+              if (excludeRe && excludeRe.test(h)) continue;
+              for (e = 0; e < includeList.length; e++) {
+                if (h.indexOf(includeList[e]) >= 0) return i;
+              }
             }
           }
-        } else {
-          // short
-          const corrects = ansRaw.split(/[|;]/).map(s => s.trim()).filter(Boolean);
-          allQuestions.push({
-            id, type: "short", text,
-            correct: corrects.length ? corrects : [ansRaw],
-            image, video, optionImages
+          return -1;
+        }
+
+        var iQ = findCol(["nội dung", "noi dung", "câu hỏi", "cau hoi", "question"], ["nội dung", "noi dung", "câu hỏi", "cau hoi"], /ảnh|anh|hình|hinh|image|img|video/);
+        var iA = findCol(["a", "đáp án a", "dap an a"], null, null);
+        var iB = findCol(["b", "đáp án b", "dap an b"], null, null);
+        var iC = findCol(["c", "đáp án c", "dap an c"], null, null);
+        var iD = findCol(["d", "đáp án d", "dap an d"], null, null);
+        var iAns = findCol(["đáp án đúng", "dap an dung", "answer", "correct"], null, null);
+        if (iAns < 0) {
+          iAns = header.findIndex(function (h) {
+            return (h === "đáp án" || h === "dap an") && h.indexOf(" a") < 0 && h.indexOf(" b") < 0;
           });
         }
+        var iId = findCol(["qid", "id"], ["qid"], null);
+        var iType = findCol(["loại câu", "loai cau", "loại", "loai", "type"], ["loại", "loai", "type"], null);
+        var iImg = findCol(["ảnh câu hỏi", "anh cau hoi", "hình câu hỏi"], ["ảnh câu", "anh cau", "hình câu"], null);
+        var iVid = findCol(["video câu hỏi", "video cau hoi", "video"], ["video"], null);
+        var iImgA = findCol(["ảnh a", "anh a", "hình a"], null, null);
+        var iImgB = findCol(["ảnh b", "anh b", "hình b"], null, null);
+        var iImgC = findCol(["ảnh c", "anh c", "hình c"], null, null);
+        var iImgD = findCol(["ảnh d", "anh d", "hình d"], null, null);
+
+        // Fallback positional: QID|Phần|Loại|Nội dung|A|B|C|D|Đáp án
+        if (iQ < 0) iQ = 3;
+        if (iA < 0) iA = 4;
+        if (iB < 0) iB = 5;
+        if (iC < 0) iC = 6;
+        if (iD < 0) iD = 7;
+        if (iAns < 0) iAns = 8;
+        if (iId < 0) iId = 0;
+        if (iType < 0) iType = 2;
+
+        console.log("CAUHOI header:", header);
+        console.log("CAUHOI cols:", { iQ: iQ, iA: iA, iB: iB, iC: iC, iD: iD, iAns: iAns, iId: iId, iType: iType });
+
+        for (var r = 1; r < rows.length; r++) {
+          var row = rows[r];
+          if (!row || !row.length) continue;
+          var text = String(row[iQ] != null ? row[iQ] : "").trim();
+          if (!text) continue;
+
+          var type = normalizeType(row[iType]);
+          var id = String(row[iId] != null && String(row[iId]).trim() !== "" ? row[iId] : ("Q" + r)).trim();
+          var ansRaw = String(row[iAns] != null ? row[iAns] : "").trim();
+          var image = iImg >= 0 ? String(row[iImg] != null ? row[iImg] : "").trim() : "";
+          var video = iVid >= 0 ? String(row[iVid] != null ? row[iVid] : "").trim() : "";
+          var optionImages = [
+            iImgA >= 0 ? String(row[iImgA] != null ? row[iImgA] : "").trim() : "",
+            iImgB >= 0 ? String(row[iImgB] != null ? row[iImgB] : "").trim() : "",
+            iImgC >= 0 ? String(row[iImgC] != null ? row[iImgC] : "").trim() : "",
+            iImgD >= 0 ? String(row[iImgD] != null ? row[iImgD] : "").trim() : ""
+          ];
+
+          if (type === "mcq") {
+            var opts = [
+              String(row[iA] != null ? row[iA] : "").trim(),
+              String(row[iB] != null ? row[iB] : "").trim(),
+              String(row[iC] != null ? row[iC] : "").trim(),
+              String(row[iD] != null ? row[iD] : "").trim()
+            ];
+            var correctLetter = ansRaw.toUpperCase().charAt(0);
+            if (!/[ABCD]/.test(correctLetter)) {
+              var idx = opts.findIndex(function (o) { return o.toLowerCase() === ansRaw.toLowerCase(); });
+              correctLetter = idx >= 0 ? "ABCD".charAt(idx) : "A";
+            }
+            allQuestions.push({
+              id: id, type: "mcq", text: text,
+              options: opts.filter(Boolean).length ? opts : ["A", "B", "C", "D"],
+              correct: correctLetter,
+              image: image, video: video, optionImages: optionImages
+            });
+          } else if (type === "tf") {
+            var colStmts = [
+              String(row[iA] != null ? row[iA] : "").trim(),
+              String(row[iB] != null ? row[iB] : "").trim(),
+              String(row[iC] != null ? row[iC] : "").trim(),
+              String(row[iD] != null ? row[iD] : "").trim()
+            ].filter(Boolean);
+            var ansClean = String(ansRaw).replace(/[^ĐđDSdsTtFf01]/g, "");
+            function tfCorrectAt(i) {
+              var ch = (ansClean.charAt(i) || "").toUpperCase();
+              return ch === "Đ" || ch === "D" || ch === "T" || ch === "1";
+            }
+            if (colStmts.length >= 1) {
+              allQuestions.push({
+                id: id, type: "tf", text: text,
+                statements: colStmts.map(function (p, i) { return { text: p, correct: tfCorrectAt(i) }; }),
+                image: image, video: video, optionImages: optionImages
+              });
+            } else {
+              allQuestions.push({
+                id: id, type: "tf", text: text,
+                statements: [{ text: text, correct: isTrue(ansRaw) }],
+                image: image, video: video, optionImages: optionImages
+              });
+            }
+          } else {
+            var corrects = ansRaw.split(/[|;]/).map(function (s) { return s.trim(); }).filter(Boolean);
+            allQuestions.push({
+              id: id, type: "short", text: text,
+              correct: corrects.length ? corrects : [ansRaw],
+              image: image, video: video, optionImages: optionImages
+            });
+          }
+        }
+        console.log("CAUHOI parsed:", allQuestions.length, "questions");
+      } else {
+        console.warn("CAUHOI empty");
       }
+    } else {
+      console.warn("CAUHOI sheet not found", wb.SheetNames);
     }
 
-    } // end if (shCH)
 
     console.log("Loaded students:", Object.keys(studentsByClass).length, "classes,",
       allQuestions.length, "questions (mcq/tf/short)");
@@ -1824,6 +1832,12 @@ option.locked-option {
         const mm = String(r.month).padStart(2, "0");
         return dd + "/" + mm + "/" + r.year + " · " + (r.start || "00:00") + "–" + (r.end || "23:59");
       }
+      if (r.type === "range" && r.from && r.to) {
+        const p = function (n) { return String(n).padStart(2, "0"); };
+        return p(r.from.day) + "/" + p(r.from.month) + "/" + r.from.year + " → " +
+          p(r.to.day) + "/" + p(r.to.month) + "/" + r.to.year +
+          " · " + (r.start || "00:00") + "–" + (r.end || "23:59");
+      }
       return "";
     }).filter(Boolean).join(" | ");
   }
@@ -1855,10 +1869,40 @@ option.locked-option {
             dateHit = dateHit || { open: false, reason: "Đã hết ca", nextHint: "Ca kết thúc lúc " + r.end };
           }
         } else {
-          // future date?
           const dt = new Date(r.year, r.month - 1, r.day, parseHM(r.start) / 60, parseHM(r.start) % 60);
           if (dt > d && !nextDate) {
             nextDate = String(r.day).padStart(2, "0") + "/" + String(r.month).padStart(2, "0") + "/" + r.year + " " + r.start;
+          }
+        }
+      } else if (r.type === "range" && r.from && r.to) {
+        const cur = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+        const fromT = new Date(r.from.year, r.from.month - 1, r.from.day).getTime();
+        const toT = new Date(r.to.year, r.to.month - 1, r.to.day).getTime();
+        const mins = minutesOf(d);
+        const a = parseHM(r.start), b = parseHM(r.end);
+        const pad = function (n) { return String(n).padStart(2, "0"); };
+        const labelTo = pad(r.to.day) + "/" + pad(r.to.month) + "/" + r.to.year + " " + (r.end || "");
+        if (cur < fromT) {
+          dateHit = dateHit || { open: false, reason: "Chưa tới ngày mở", nextHint: "Mở từ " + pad(r.from.day) + "/" + pad(r.from.month) + "/" + r.from.year + " " + r.start };
+          if (!nextDate) nextDate = pad(r.from.day) + "/" + pad(r.from.month) + "/" + r.from.year + " " + r.start;
+        } else if (cur > toT) {
+          dateHit = dateHit || { open: false, reason: "Đã hết hạn mở khóa", nextHint: "Khóa sau " + labelTo };
+        } else if (cur === toT) {
+          // Ngày cuối: chỉ mở đến Giờ đến
+          if (mins < b) {
+            dateHit = { open: true, reason: "Mở đến " + labelTo };
+          } else {
+            dateHit = { open: false, reason: "Đã hết hạn mở khóa", nextHint: "Khóa sau " + labelTo };
+          }
+        } else {
+          // Các ngày trong khoảng (không phải ngày cuối): mở cả ngày theo Giờ từ–đến
+          if (mins >= a && mins < b) {
+            dateHit = { open: true, reason: "Trong lịch mở đến " + labelTo };
+          } else if (mins < a) {
+            dateHit = dateHit || { open: false, reason: "Chưa đến giờ", nextHint: "Mở lúc " + r.start + " hôm nay" };
+          } else {
+            // sau giờ đến trong ngày giữa khoảng → vẫn coi là mở đến hết ngày cuối (nới: mở cả ngày)
+            dateHit = { open: true, reason: "Trong lịch mở đến " + labelTo };
           }
         }
       }
