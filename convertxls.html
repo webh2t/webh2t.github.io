@@ -101,7 +101,7 @@ ul{padding-left:20px}.footer{font-size:12px;color:var(--muted);margin:18px 2px}
 <div class="upload">
  <b>File Word nguồn (.docx)</b>
  <input id="docxFile" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
- <p class="note">Môn mặc định: <strong>Tin học</strong> – sách <strong>Kết nối tri thức với cuộc sống</strong>. Bắt buộc có tiêu đề <strong>PHẦN 1</strong>, <strong>PHẦN 2</strong>, <strong>PHẦN 3</strong> và dòng <strong>Câu n:</strong>.</p>
+ <p class="note">Môn mặc định: <strong>Tin học</strong> – sách <strong>Kết nối tri thức với cuộc sống</strong>. Bắt buộc có <strong>PHẦN 1 / 2 / 3</strong> và <strong>Câu n:</strong> hoặc <strong>Câu n.</strong> · Đáp án: <strong>Đáp án:</strong> / <strong>ĐA:</strong> / <strong>da:</strong>.</p>
 </div>
 <div class="actions">
  <button id="convertBtn" disabled>Phân tích và xuất Excel</button>
@@ -116,11 +116,12 @@ ul{padding-left:20px}.footer{font-size:12px;color:var(--muted);margin:18px 2px}
 </div>
 <h2>Quy tắc chuyển đổi</h2>
 <ul>
- <li>MC: câu hỏi ở cột D, lựa chọn A–D ở cột E–H, cột I ghi đáp án đúng A/B/C/D, điểm 0,25.</li>
- <li>TF: câu hỏi ở cột D, bốn ý a–d ở cột E–H, cột I ghi chuỗi Đ/S gồm 4 ký tự, điểm 1,00.</li>
- <li>SA: câu hỏi ở cột D, đáp án ngắn ở cột I, điểm 0,50.</li>
- <li>QID được đánh lại liên tục từ Q001 theo thứ tự xuất hiện. Các cột ảnh/video được giữ trống. Đáp án MC/TF được lấy từ màu đỏ-gạch chân hoặc dòng “Đáp án:”; bộ B11 mẫu có khóa đáp án dự phòng đã đối chiếu.</li>
- <li>Các câu thiếu lựa chọn hoặc thiếu đáp án sẽ được giữ lại và thông báo để giáo viên rà soát.</li>
+ <li>MC: câu hỏi cột D, lựa chọn A–D cột E–H, đáp án cột I (A/B/C/D), điểm 0,25. Nhãn câu: <strong>Câu n:</strong> hoặc <strong>Câu n.</strong> như nhau.</li>
+ <li>TF: bốn ý a–d cột E–H, đáp án cột I gồm 4 ký tự. Chấp nhận <strong>ĐSĐS</strong> hoặc <strong>DSDS</strong> (D/Đ = Đúng, S = Sai).</li>
+ <li>SA: câu hỏi cột D, đáp án ngắn cột I, điểm 0,50.</li>
+ <li>Dòng đáp án chấp nhận: <strong>Đáp án:</strong> · <strong>ĐA:</strong> · <strong>da:</strong> · <strong>DA:</strong>.</li>
+ <li>Câu có hình minh họa trong Word → cột <strong>K (Ảnh câu hỏi)</strong> ghi «Có ảnh». QID đánh lại từ Q001.</li>
+ <li>Câu thiếu lựa chọn / đáp án vẫn xuất kèm cảnh báo để giáo viên rà soát.</li>
 </ul>
 <p class="footer">Xử lý hoàn toàn trong trình duyệt. Nội dung Word không được gửi lên máy chủ. Cần kết nối Internet để tải thư viện ExcelJS và JSZip từ CDN.</p>
 <div class="page-views">
@@ -166,6 +167,23 @@ function getParagraphText(p){
  }
  walk(p); return out;
 }
+function paragraphHasImage(p){
+ // Nhận diện hình trong đoạn Word (drawing / pict / blip / imagedata)
+ const nodes=p.getElementsByTagName("*");
+ for(let i=0;i<nodes.length;i++){
+  const ln=(nodes[i].localName||"").toLowerCase();
+  if(ln==="drawing"||ln==="pict"||ln==="blip"||ln==="imagedata"||ln==="inline"||ln==="anchor") return true;
+ }
+ return false;
+}
+/** Chuẩn hóa đáp án TF: D/Đ = Đúng, S = Sai → chuỗi 4 ký tự Đ/S */
+function normalizeTfAnswer(s){
+ return String(s||"").toUpperCase().split("").map(function(ch){
+  if(ch==="Đ"||ch==="D") return "Đ";
+  if(ch==="S") return "S";
+  return "";
+ }).join("");
+}
 async function readDocx(file){
  const zip=await JSZip.loadAsync(file);
  const xml=await zip.file("word/document.xml").async("string");
@@ -175,7 +193,9 @@ async function readDocx(file){
  const paras=Array.from(doc.getElementsByTagNameNS(W,"p"));
  return paras.flatMap(p=>{
    const text=getParagraphText(p);
-   if(!text.trim())return [];
+   const hasImage=paragraphHasImage(p);
+   // Đoạn chỉ có ảnh (không chữ) vẫn giữ lại để gắn cờ ảnh cho câu hiện tại
+   if(!text.trim() && !hasImage) return [];
    // Nhận diện đáp án được tô đỏ và gạch chân trong Word.
    let red=false;
    for(const r of Array.from(p.getElementsByTagNameNS(W,"r"))){
@@ -185,11 +205,12 @@ async function readDocx(file){
      const underline=rp.getElementsByTagNameNS(W,"u")[0];
      const colorVal=color?.getAttributeNS(W,"val")||color?.getAttribute("w:val")||"";
      const underlineVal=underline?.getAttributeNS(W,"val")||underline?.getAttribute("w:val")||"";
-     if(["EE0000","C00000","FF0000"].includes(colorVal.toUpperCase()) && underlineVal.toLowerCase()!=="none"){
+     if(["EE0000","C00000","FF0000","FF0000"].includes(colorVal.toUpperCase()) && underlineVal.toLowerCase()!=="none"){
        red=true;break;
      }
    }
-   return text.split(/\r?\n/).map(t=>({text:clean(t),red})).filter(x=>x.text);
+   if(!text.trim() && hasImage) return [{text:"", red:false, hasImage:true}];
+   return text.split(/\r?\n/).map(t=>({text:clean(t), red, hasImage})).filter(x=>x.text || x.hasImage);
  });
 }
 function parseQuestions(lines){
@@ -199,31 +220,49 @@ function parseQuestions(lines){
   if(!current)return;
   if(section===1)mc.push(current);
   else if(section===2){
-   // Nếu Word không có dòng "Đáp án:", lấy Đ/S từ định dạng đỏ-gạch chân của từng ý.
+   // Nếu Word không có dòng ĐA:, lấy Đ/S từ định dạng đỏ-gạch chân của từng ý.
    if(!current.answer && current.statements.some(x=>x && x.red!==null)){
     current.answer=current.statements.map(x=>x?(x.red?"Đ":"S"):"").join("");
    }
+   current.answer=normalizeTfAnswer(current.answer);
    tf.push(current);
   }else if(section===3)sa.push(current);
   current=null;
  };
- const startQ=line=>/^Câu\s*\d+\s*:/i.test(line);
+ // Chấp nhận "Câu 4:" và "Câu 4." như nhau
+ const startQ=line=>/^Câu\s*\d+\s*[:.]/i.test(line);
+ const stripQ=line=>clean(line.replace(/^Câu\s*\d+\s*[:.]\s*/i,""));
+ // Chấp nhận "Đáp án:", "ĐA:", "da:", "DA:" (có thể có dấu . hoặc -)
+ const answerLineRe=/^(?:Đáp\s*án|ĐA|DA)\s*[:.\-]?\s*(.*)$/i;
  for(const item of lines){
   let line=clean(typeof item==="string"?item:item.text);
   const red=typeof item==="object" && !!item.red;
+  const hasImage=typeof item==="object" && !!item.hasImage;
+  // Đoạn chỉ có ảnh → gắn vào câu đang mở
+  if(!line && hasImage){
+   if(current){ current.hasImage=true; current.imageCount=(current.imageCount||0)+1; }
+   continue;
+  }
   if(!line)continue;
   const sec=line.match(/^PHẦN\s*([123])\b/i);
   if(sec){flush();section=Number(sec[1]);continue;}
   if(startQ(line)){
    flush();
-   current=section===1?{question:clean(line.replace(/^Câu\s*\d+\s*:/i,"")),options:[],answer:""}:
-     section===2?{question:clean(line.replace(/^Câu\s*\d+\s*:/i,"")),statements:[],answer:""}:
-     {question:clean(line.replace(/^Câu\s*\d+\s*:/i,"")),answer:""};
+   const qtext=stripQ(line);
+   current=section===1?{question:qtext,options:[],answer:"",hasImage:!!hasImage,imageCount:hasImage?1:0}:
+     section===2?{question:qtext,statements:[],answer:"",hasImage:!!hasImage,imageCount:hasImage?1:0}:
+     {question:qtext,answer:"",hasImage:!!hasImage,imageCount:hasImage?1:0};
    continue;
   }
   if(!current)continue;
-  const answerLine=line.match(/^Đáp án\s*:\s*(.*)$/i);
-  if(answerLine){current.answer=clean(answerLine[1]);continue;}
+  if(hasImage){ current.hasImage=true; current.imageCount=(current.imageCount||0)+1; }
+  const answerLine=line.match(answerLineRe);
+  if(answerLine){
+   let ans=clean(answerLine[1]);
+   if(section===2) ans=normalizeTfAnswer(ans);
+   current.answer=ans;
+   continue;
+  }
   if(section===1){
    const opt=line.match(/^([A-D])\s*[.)]\s*(.*)$/i);
    if(opt){
@@ -250,9 +289,9 @@ function parseQuestions(lines){
  }
  flush();
  return {
-  mc:mc.map(q=>({...q,options:q.options.map(x=>typeof x==="string"?x:"")})),
-  tf:tf.map(q=>({...q,statements:q.statements.map(x=>x?x.text:"")})),
-  sa
+  mc:mc.map(q=>({...q,options:q.options.map(x=>typeof x==="string"?x:""),imageCol:q.hasImage?("Có ảnh"+(q.imageCount>1?" ("+q.imageCount+")":"")) : ""})),
+  tf:tf.map(q=>({...q,statements:q.statements.map(x=>x?x.text:""),answer:normalizeTfAnswer(q.answer),imageCol:q.hasImage?("Có ảnh"+(q.imageCount>1?" ("+q.imageCount+")":"")) : ""})),
+  sa:sa.map(q=>({...q,imageCol:q.hasImage?("Có ảnh"+(q.imageCount>1?" ("+q.imageCount+")":"")) : ""}))
  };
 }
 function clone(obj){return obj?JSON.parse(JSON.stringify(obj)):{};}
@@ -275,18 +314,19 @@ async function exportWorkbook(data){
   for(let c=1;c<=16;c++)oldRow.getCell(c).value=null;
  }
  const records=[];
- data.mc.forEach(q=>records.push({type:"MC",part:1,prompt:q.question,choices:q.options||[],answer:q.answer||"",score:0.25}));
- data.tf.forEach(q=>records.push({type:"TF",part:2,prompt:q.question,choices:q.statements||[],answer:q.answer||"",score:1}));
- data.sa.forEach(q=>records.push({type:"SA",part:3,prompt:q.question,choices:[],answer:q.answer||"",score:0.5}));
+ data.mc.forEach(q=>records.push({type:"MC",part:1,prompt:q.question,choices:q.options||[],answer:q.answer||"",score:0.25,imageCol:q.imageCol||""}));
+ data.tf.forEach(q=>records.push({type:"TF",part:2,prompt:q.question,choices:q.statements||[],answer:q.answer||"",score:1,imageCol:q.imageCol||""}));
+ data.sa.forEach(q=>records.push({type:"SA",part:3,prompt:q.question,choices:[],answer:q.answer||"",score:0.5,imageCol:q.imageCol||""}));
+ // Cột: A QID, B phần, C loại, D câu hỏi, E–H lựa chọn, I đáp án, J điểm, K ảnh câu hỏi
  const rows=records.map((q,i)=>[ "Q"+String(i+1).padStart(3,"0"),q.part,q.type,q.prompt,
    q.choices[0]||"",q.choices[1]||"",q.choices[2]||"",q.choices[3]||"",q.answer,q.score,
-   "", "", "", "", "", "" ]);
+   q.imageCol||"", "", "", "", "", "" ]);
  records.forEach((q,i)=>{
   const row=ws.getRow(i+2), style=styleRows[q.type];
   row.values=rows[i];
   row.height=style.height;
   for(let c=1;c<=16;c++)row.getCell(c).style=clone(style.styles[c-1]);
-  row.getCell(10).numFmt="0.00";
+  row.getCell(10).numFmt="0.00"; // cột J – điểm
   row.commit();
  });
  // Các dòng còn lại của mẫu được để trống hoàn toàn, không còn QID mẫu cũ.
@@ -335,7 +375,7 @@ function validateParsedData(data, lines){
  const hasP1=/PHẦN\s*1\b/i.test(rawText);
  const hasP2=/PHẦN\s*2\b/i.test(rawText);
  const hasP3=/PHẦN\s*3\b/i.test(rawText);
- const hasCau=/Câu\s*\d+\s*:/i.test(rawText);
+ const hasCau=/Câu\s*\d+\s*[:.]/i.test(rawText);
 
  if(!hasP1 && !hasP2 && !hasP3){
   errors.push("Không tìm thấy tiêu đề PHẦN 1 / PHẦN 2 / PHẦN 3 trong file Word.");
@@ -347,20 +387,20 @@ function validateParsedData(data, lines){
   if(!hasP3){ errors.push("Thiếu tiêu đề PHẦN 3 (Trả lời ngắn – SA)."); hints.push("Thêm dòng «PHẦN 3» trước các câu trả lời ngắn."); }
  }
  if(!hasCau){
-  errors.push("Không tìm thấy dòng dạng «Câu 1:» / «Câu 2:» …");
-  hints.push("Mỗi câu hỏi phải bắt đầu bằng: Câu 1:  nội dung… (có dấu hai chấm).");
+  errors.push("Không tìm thấy dòng dạng «Câu 1:» / «Câu 1.» / «Câu 2:» …");
+  hints.push("Mỗi câu hỏi phải bắt đầu bằng: Câu 1: hoặc Câu 1. rồi nội dung.");
  }
  if(hasP1 && data.mc.length===0){
   errors.push("Đã có PHẦN 1 nhưng không nhận được câu MC nào.");
-  hints.push("Sau PHẦN 1 cần có «Câu n:» rồi các dòng A. B. C. D. (hoặc A) B) C) D)). Đáp án: tô đỏ-gạch chân lựa chọn đúng hoặc ghi «Đáp án: A».");
+  hints.push("Sau PHẦN 1 cần có «Câu n:» hoặc «Câu n.» rồi A. B. C. D. Đáp án: tô đỏ-gạch chân hoặc ghi «Đáp án: A» / «ĐA: A».");
  }
  if(hasP2 && data.tf.length===0){
   errors.push("Đã có PHẦN 2 nhưng không nhận được câu TF nào.");
-  hints.push("Sau PHẦN 2: «Câu n:» rồi các ý a. b. c. d. Đáp án: tô đỏ-gạch chân ý Đúng, hoặc «Đáp án: ĐSĐS» (4 ký tự Đ/S).");
+  hints.push("Sau PHẦN 2: «Câu n:»/«Câu n.» rồi a. b. c. d. Đáp án: «ĐA: ĐSĐS» hoặc «ĐA: DSDS» (D/Đ = Đúng, S = Sai).");
  }
  if(hasP3 && data.sa.length===0){
   errors.push("Đã có PHẦN 3 nhưng không nhận được câu SA nào.");
-  hints.push("Sau PHẦN 3: «Câu n:» nội dung câu hỏi, dòng tiếp theo là đáp án ngắn (hoặc «Đáp án: …»).");
+  hints.push("Sau PHẦN 3: «Câu n:» nội dung, đáp án ngắn hoặc «ĐA: …».");
  }
 
  const warnings=[];
@@ -373,8 +413,9 @@ function validateParsedData(data, lines){
  data.tf.forEach(function(q,i){
   const n=(q.statements||[]).filter(Boolean).length;
   if(n!==4) warnings.push("PHẦN 2 – TF câu "+(i+1)+": chỉ nhận "+n+"/4 ý a–d → kiểm tra a. b. c. d.");
-  if(!q.answer || String(q.answer).replace(/\s/g,"").length!==4)
-   warnings.push("PHẦN 2 – TF câu "+(i+1)+": đáp án phải đủ 4 ký tự Đ/S (ví dụ ĐSĐS). Hiện tại: «"+(q.answer||"")+"».");
+  const tfAns=normalizeTfAnswer(q.answer);
+  if(!tfAns || tfAns.length!==4)
+   warnings.push("PHẦN 2 – TF câu "+(i+1)+": đáp án phải đủ 4 ký tự Đ/S hoặc D/S (ví dụ ĐSĐS hoặc DSDS). Hiện tại: «"+(q.answer||"")+"».");
   if(!q.question) warnings.push("PHẦN 2 – TF câu "+(i+1)+": thiếu nội dung câu hỏi.");
  });
  data.sa.forEach(function(q,i){
@@ -402,28 +443,28 @@ async function downloadSampleDocx(){
   p("B. Ổ cứng SSD"),
   p("C. Thanh ghi CPU"),
   p("D. Bộ đệm Cache"),
-  p("Đáp án: B"),
+  p("ĐA: B"),
   p(""),
-  p("Câu 2: Ngôn ngữ lập trình bậc cao trong chương trình Tin học THPT thường được giới thiệu là:"),
+  p("Câu 2. Ngôn ngữ lập trình bậc cao trong chương trình Tin học THPT thường được giới thiệu là:"),
   p("A. Assembly"),
   p("B. Machine code"),
   p("C. Python"),
   p("D. Microcode"),
-  p("Đáp án: C"),
+  p("da: C"),
   p(""),
   p("PHẦN 2"),
-  p("Câu 1: Phát biểu về dữ liệu trong tin học:"),
+  p("Câu 1. Phát biểu về dữ liệu trong tin học:"),
   p("a. Dữ liệu số nguyên có thể biểu diễn bằng hệ nhị phân."),
   p("b. Hình ảnh không thể lưu trữ dưới dạng số."),
   p("c. Thông tin là dữ liệu đã được xử lý, có ý nghĩa."),
   p("d. Bit là đơn vị nhỏ nhất của dữ liệu trong máy tính."),
-  p("Đáp án: ĐSĐĐ"),
+  p("ĐA: DSDS"),
   p(""),
   p("PHẦN 3"),
   p("Câu 1: Nêu tên một ngôn ngữ lập trình bậc cao được học trong chương trình Tin học THPT."),
-  p("Đáp án: Python"),
+  p("ĐA: Python"),
   p(""),
-  p("Câu 2: Ghi tắt của cụm từ Internet of Things."),
+  p("Câu 2. Ghi tắt của cụm từ Internet of Things."),
   p("Đáp án: IoT")
  ].join("");
  const documentXml='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'+
