@@ -13671,10 +13671,45 @@ function getStudentExamRow(st, periodKey) {
 function parseExamScoreNum(v) {
   if (v == null || v === "") return null;
   var s = String(v).trim().replace(",", ".");
-  if (s === "" || s === "—") return null;
+  if (s === "" || s === "—" || s.indexOf("Div") >= 0) return null;
   var n = Number(s);
   return isFinite(n) ? n : null;
 }
+
+/**
+ * Xếp loại học lực theo ĐTB 9 môn (TT Bộ GD&ĐT / mẫu phiếu CK):
+ * - Tốt: tất cả ≥ 6.5 và ≥ 6 môn ≥ 8.0
+ * - Khá: tất cả ≥ 5.0 và ≥ 6 môn ≥ 6.5
+ * - Đạt: tất cả ≥ 5.0 và không môn nào < 3.5
+ * - Chưa đạt: còn lại
+ */
+function classifyHocLucFromScores(row) {
+  if (!row) return { label: "—", color: "#64748b" };
+  var scores = [];
+  EXAM_SUBJECTS_STAT.forEach(function(sub) {
+    var n = parseExamScoreNum(row[sub]);
+    if (n != null) scores.push(n);
+  });
+  if (!scores.length) return { label: "—", color: "#64748b" };
+  var min = Math.min.apply(null, scores);
+  var n65 = 0, n80 = 0;
+  scores.forEach(function(n) {
+    if (n >= 6.5) n65++;
+    if (n >= 8.0) n80++;
+  });
+  if (min >= 6.5 && n80 >= 6) return { label: "Tốt", color: "#166534" };
+  if (min >= 5.0 && n65 >= 6) return { label: "Khá", color: "#1d4ed8" };
+  if (min >= 5.0 && min >= 3.5) return { label: "Đạt", color: "#b45309" };
+  // “không có môn < 3.5” đã nằm trong Đạt khi min≥5; còn lại
+  if (min >= 5.0) return { label: "Đạt", color: "#b45309" };
+  return { label: "Chưa đạt", color: "#b91c1c" };
+}
+
+/** Nhãn môn trên phiếu CK (tiếng Việt đầy đủ ngắn) */
+const EXAM_CK_LABELS = {
+  "TOÁN": "Toán", "TIN": "Tin", "VĂN": "Văn", "SỬ": "Sử", "ĐỊA": "Địa",
+  "KT-PL": "Kinh tế - PL", "T.ANH": "Tiếng Anh", "GDQP": "Quốc Phòng", "C.NGHỆ": "Công nghệ"
+};
 
 /** Thống kê môn → 2 hàng; tên tắt (KT-PL, NN Anh…) · cùng 1 hàng không tràn */
 function buildExamScoreBandRows(row, colCount, cellBorder) {
@@ -13892,21 +13927,33 @@ function uploadSdghsExamFile(ev) {
 
 function renderSelfAssessmentForms(scope, mon, hk, weekNos, nW, gvcn, cls, school, year) {
   var scopeTitle = scope === "month" ? "THÁNG" : (scope === "year" ? "CẢ NĂM" : "HỌC KỲ");
+  // Chuẩn hóa hk khi scope = "hk"
+  if (scope === "hk" && !hk) hk = window._nbSelHk || "hk1";
+  if (scope === "hk1") hk = "hk1";
+  if (scope === "hk2") hk = "hk2";
   const periodLabel = scope === "month"
     ? ("THÁNG " + mon + " HỌC KỲ " + (mon >= 9 || mon <= 4 ? (mon >= 9 ? "1" : "2") : "") + " NĂM HỌC " + year)
     : (scope === "year"
       ? ("CẢ NĂM HỌC " + year)
-      : ((hk === "hk1" ? "HỌC KỲ 1" : "HỌC KỲ 2") + " NĂM HỌC " + year));
+      : ((hk === "hk2" ? "HỌC KỲ 2" : "HỌC KỲ 1") + " NĂM HỌC " + year));
   const monthNum = scope === "month" ? mon : "";
-  var allowedExams = examKeysForScope(scope, mon, hk);
+  var allowedExams = examKeysForScope(scope === "hk" ? (hk === "hk2" ? "hk2" : "hk1") : scope, mon, hk);
   if (!window._nbSelfSelectedExams) window._nbSelfSelectedExams = {};
-  // Chỉ giữ lựa chọn thuộc phạm vi hiện tại — KHÔNG tự bật tất cả kỳ có điểm
   Object.keys(window._nbSelfSelectedExams).forEach(function(k) {
     if (allowedExams.indexOf(k) < 0) delete window._nbSelfSelectedExams[k];
   });
+  // Học kỳ: mặc định bật CK1/CK2 để phiếu lấy bảng điểm cuối kỳ
+  if (scope === "hk" || scope === "hk1" || scope === "hk2" || hk === "hk1" || hk === "hk2") {
+    var ckDef = (hk === "hk2" || scope === "hk2") ? "CK2" : "CK1";
+    if (allowedExams.indexOf(ckDef) >= 0) window._nbSelfSelectedExams[ckDef] = true;
+  }
   let h = '<div class="mt-6">';
   h += '<h3 class="font-bold text-yellow-400 mb-2 text-lg">BẢN TỰ ĐÁNH GIÁ CÁ NHÂN THEO ' + scopeTitle + '</h3>';
-  h += '<p class="text-sm text-slate-300 mb-3">Tự động điền mục 1–3 từ dữ liệu thi đua · Mục 4: điểm kiểm tra (TBM.xlsx · TX/GK/CK/CN) · Mục 5: ý kiến cá nhân · Chọn 1 HS hoặc <b>Cả lớp</b></p>';
+  if (scope === "hk" || scope === "hk1" || scope === "hk2") {
+    h += '<p class="text-sm text-slate-600 mb-3">Mẫu <b>PHIẾU ĐÁNH GIÁ CÁ NHÂN</b> (A5) · Bảng điểm 9 môn cuối kỳ (sheet CK) · Rèn luyện tác phong cả kỳ · Upload <b>TBM.xlsx</b> sheet <b>CK1 11B9</b> / <b>CK2 11B9</b> · Xuất ZIP cả lớp 48 HS</p>';
+  } else {
+    h += '<p class="text-sm text-slate-300 mb-3">Tự động điền mục 1–3 từ dữ liệu thi đua · Mục 4: điểm kiểm tra (TBM.xlsx · TX/GK/CK/CN) · Mục 5: ý kiến cá nhân · Chọn 1 HS hoặc <b>Cả lớp</b></p>';
+  }
   h += '<div class="mb-3 no-print flex flex-wrap gap-2 items-end">';
   h += '<div><label class="text-sm text-slate-300 block">Chọn học sinh / lớp</label>';
   h += '<select id="nbSelfStudent" class="input-field text-base py-2" onchange="fillSelfAssessment()">' +
@@ -14029,6 +14076,157 @@ function downloadSelfDocx() {
   document.body.appendChild(a);
   a.click();
   setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/**
+ * Phiếu đánh giá cá nhân HỌC KỲ — mẫu CK (A5)
+ * 1. Bảng điểm 9 môn cuối HK (sheet CK1/CK2)
+ * 2. Báo cáo rèn luyện tác phong (ƯĐ / VP cả kỳ)
+ */
+function buildSelfSheetHtmlSemester(st, ctx, pack) {
+  pack = pack || {};
+  var name = pack.name || ".................................................";
+  var team = pack.team || "…";
+  var schoolTitle = pack.schoolTitle || "TRƯỜNG THPT HÀ HUY TẬP";
+  var bonusLines = pack.bonusLines || [];
+  var violLines = pack.violLines || [];
+  var sumScore = pack.sumScore != null ? pack.sumScore : "…";
+  var classPos = pack.classPos != null ? pack.classPos : "…";
+  var rk = pack.rk || { label: "…", color: "#166534" };
+  var leaderName = pack.leaderName || "…………………………";
+  var dDay = pack.dDay || "……", dMon = pack.dMon || "……", dYear = pack.dYear || "……";
+  var nameFitStyle = pack.nameFitStyle || function(nm) {
+    return "font-size:9pt;font-weight:700;text-align:center;white-space:nowrap";
+  };
+
+  var isHk2 = (ctx.hk === "hk2" || ctx.scope === "hk2" ||
+    (ctx.periodLabel && /HỌC\s*KỲ\s*2/i.test(String(ctx.periodLabel))));
+  var ckKey = isHk2 ? "CK2" : "CK1";
+  var hkLabel = isHk2 ? "HỌC KỲ 2" : "HỌC KỲ 1";
+  var yearLabel = (ctx.year || "2026 – 2027").replace(/-/g, "–");
+  var cls = ctx.cls || "11B9";
+
+  var examRow = st ? getStudentExamRow(st, ckKey) : null;
+  var hocLuc = classifyHocLucFromScores(examRow);
+  var tbmVal = examRow && examRow["TBM"] != null && String(examRow["TBM"]).indexOf("Div") < 0
+    ? String(examRow["TBM"]).trim() : "—";
+  var vtVal = examRow && examRow["VT"] ? String(examRow["VT"]).trim() : "—";
+  if (vtVal === "—" && examRow) {
+    var ranks = computeExamRankByTbm(ckKey);
+    var nk = st ? normalizeStudentNameKey(st.name) : "";
+    if (ranks[nk] != null) vtVal = String(ranks[nk]);
+  }
+
+  function scoreCell(sub) {
+    if (!examRow) return "—";
+    var v = examRow[sub];
+    if (v == null || String(v).trim() === "" || String(v).indexOf("Div") >= 0) return "—";
+    return String(v).trim();
+  }
+
+  var h = "";
+  h += '<div class="self-sheet-one" style="font-family:\'Times New Roman\',Times,serif;font-size:10pt;color:#0f172a;background:#fffef9;width:136mm;max-width:136mm;min-height:190mm;padding:5mm 6mm 7mm 6mm;margin:0 auto;line-height:1.25;box-sizing:border-box;page-break-after:always;overflow:visible">';
+
+  // Header 2 cột
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 4pt 0"><tr>';
+  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.35">';
+  h += '<div style="font-weight:700">SỞ GD&ĐT KHÁNH HÒA</div>';
+  h += '<div style="font-weight:800;color:#1e3a8a;border-bottom:2px solid #ca8a04;display:inline-block;padding-bottom:1pt">' + schoolTitle.replace(/^TRƯỜNG\s+/i, "TRƯỜNG ") + '</div>';
+  h += '</td>';
+  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.35">';
+  h += '<div style="font-weight:800">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
+  h += '<div style="font-weight:700;border-bottom:1.5px solid #1e3a8a;display:inline-block;padding:0 4pt 1pt">Độc lập - Tự do - Hạnh phúc</div>';
+  h += '</td></tr></table>';
+
+  h += '<p style="text-align:center;margin:6pt 0 1pt;font-size:14pt;font-weight:900;color:#1e3a8a;letter-spacing:0.04em">PHIẾU ĐÁNH GIÁ CÁ NHÂN</p>';
+  h += '<p style="text-align:center;margin:0 0 8pt;font-size:11pt;font-weight:800;color:#b45309">LỚP ' + cls + ' - ' + hkLabel + ' (' + yearLabel + ')</p>';
+
+  h += '<p style="margin:0 0 6pt;font-size:10pt">Họ và tên học sinh: <b style="border-bottom:1px dotted #64748b;padding:0 4pt">' + name +
+    '</b> &nbsp;&nbsp; Tổ: <b style="border-bottom:1px dotted #64748b;padding:0 6pt">' + team + '</b></p>';
+
+  // Hai cột: điểm 9 môn | rèn luyện
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 6pt 0"><tr>';
+  h += '<td width="48%" style="vertical-align:top;padding-right:4pt">';
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1.5px solid #1e3a8a;font-size:9pt">';
+  h += '<tr><td colspan="2" style="background:#1e3a8a;color:#fff;font-weight:800;text-align:center;padding:4pt 3pt;font-size:9pt">1. BẢNG ĐIỂM 9 MÔN CUỐI ' + (isHk2 ? "HK2" : "HK1") + '</td></tr>';
+  h += '<tr><td style="border:1px solid #334155;padding:3pt;font-weight:700;text-align:center;width:62%;background:#f1f5f9">MÔN</td>';
+  h += '<td style="border:1px solid #334155;padding:3pt;font-weight:700;text-align:center;width:38%;background:#f1f5f9">ĐIỂM</td></tr>';
+  EXAM_SUBJECTS_STAT.forEach(function(sub) {
+    h += '<tr><td style="border:1px solid #94a3b8;padding:2.5pt 4pt">' + (EXAM_CK_LABELS[sub] || sub) + '</td>';
+    h += '<td style="border:1px solid #94a3b8;padding:2.5pt 4pt;text-align:center;font-weight:700">' + scoreCell(sub) + '</td></tr>';
+  });
+  h += '<tr><td style="border:1px solid #94a3b8;padding:2.5pt 4pt;font-weight:700;background:#eff6ff">Trung bình môn</td>';
+  h += '<td style="border:1px solid #94a3b8;padding:2.5pt 4pt;text-align:center;font-weight:900;background:#eff6ff;color:#1d4ed8">' + tbmVal + '</td></tr>';
+  h += '<tr><td style="border:1px solid #94a3b8;padding:2.5pt 4pt;font-weight:700">Xếp loại</td>';
+  h += '<td style="border:1px solid #94a3b8;padding:2.5pt 4pt;text-align:center;font-weight:900;color:' + (hocLuc.color || "#0f172a") + '">' + hocLuc.label + '</td></tr>';
+  h += '<tr><td style="border:1px solid #94a3b8;padding:2.5pt 4pt;font-weight:700">Xếp hạng</td>';
+  h += '<td style="border:1px solid #94a3b8;padding:2.5pt 4pt;text-align:center;font-weight:900">' + vtVal + '</td></tr>';
+  h += '</table></td>';
+
+  h += '<td width="52%" style="vertical-align:top;padding-left:4pt">';
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;border:1.5px solid #1e3a8a;font-size:9pt;min-height:100%">';
+  h += '<tr><td style="background:#1e3a8a;color:#fff;font-weight:800;text-align:center;padding:4pt 3pt;font-size:9pt">2. BÁO CÁO RÈN LUYỆN TÁC PHONG ' + (isHk2 ? "CK2" : "CK1") + '</td></tr>';
+  h += '<tr><td style="padding:5pt 6pt;border-bottom:1px solid #e2e8f0">';
+  h += '<div style="margin:1pt 0">Tổng điểm: <b style="border-bottom:1px dotted #64748b;padding:0 8pt">' + sumScore + '</b></div>';
+  h += '<div style="margin:1pt 0">Vị thứ: <b style="border-bottom:1px dotted #64748b;padding:0 8pt">' + classPos + '</b></div>';
+  h += '<div style="margin:1pt 0">Xếp loại: <b style="color:' + (rk.color || "#166534") + ';border-bottom:1px dotted #64748b;padding:0 8pt">' + (rk.label || "…") + '</b></div>';
+  h += '</td></tr>';
+  h += '<tr><td style="padding:5pt 6pt;vertical-align:top">';
+  h += '<div style="font-weight:800;margin-bottom:2pt">1. Điểm mạnh:</div>';
+  if (bonusLines.length) {
+    h += '<div style="font-size:8.5pt;line-height:1.35;padding-left:2pt">' +
+      bonusLines.slice(0, 8).map(function(l) { return "• " + l; }).join("<br/>") +
+      (bonusLines.length > 8 ? "<br/>• …" : "") + "</div>";
+  } else {
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+  }
+  h += '<div style="font-weight:800;margin:6pt 0 2pt">2. Vi phạm:</div>';
+  if (violLines.length) {
+    h += '<div style="font-size:8.5pt;line-height:1.35;padding-left:2pt">' +
+      violLines.slice(0, 8).map(function(l) { return "• " + l; }).join("<br/>") +
+      (violLines.length > 8 ? "<br/>• …" : "") + "</div>";
+  } else {
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+    h += '<div style="border-bottom:1px solid #cbd5e1;height:12pt;margin:3pt 0"></div>';
+  }
+  h += '</td></tr></table></td></tr></table>';
+
+  // 3. Tổ bình chọn
+  h += '<div style="margin:6pt 0 3pt;font-size:9.5pt"><b>3. Tổ bình chọn hạnh kiểm cuối kì ' + (isHk2 ? "2" : "1") + '</b></div>';
+  h += '<div style="font-size:9pt;margin:0 0 2pt">';
+  h += '<span style="margin-right:10pt">☐ Tốt: ……/12</span>';
+  h += '<span style="margin-right:10pt">☐ Khá: ……/12</span>';
+  h += '<span style="margin-right:10pt">☐ Đạt: ……/12</span>';
+  h += '<span>☐ Chưa đạt: ……/12</span></div>';
+  h += '<div style="font-size:9pt;margin:2pt 0 4pt">Ý kiến chung của tổ: ………………………………………………………………………………</div>';
+
+  h += '<div style="margin:4pt 0 2pt;font-size:9.5pt"><b>4. Ý kiến GVCN:</b></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+
+  h += '<div style="margin:5pt 0 2pt;font-size:9.5pt"><b>5. Ý kiến của học sinh:</b> <span style="font-weight:400;font-size:8.5pt">(đồng ý xếp loại Hạnh kiểm cuối ' + (isHk2 ? "HK2" : "HK1") + ' và mục tiêu ' + (isHk2 ? "năm sau" : "HK2") + ')</span></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+
+  h += '<div style="margin:5pt 0 2pt;font-size:9.5pt"><b>6. Ý kiến của phụ huynh:</b></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+  h += '<div style="border-bottom:1px solid #94a3b8;height:11pt;margin:2pt 0"></div>';
+
+  h += '<p style="text-align:right;margin:8pt 0 4pt;font-size:9pt"><i>Tây Nha Trang, ngày ' + dDay + ' tháng ' + dMon + ' năm ' + dYear + '</i></p>';
+
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:2pt;table-layout:fixed;width:100%;border-collapse:collapse;font-size:9pt">';
+  h += '<tr>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Phụ huynh</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="font-size:8pt">…………………</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Tổ trưởng</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="' + nameFitStyle(leaderName) + '">' + leaderName + '</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Học sinh</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="' + nameFitStyle(name) + '">' + name + '</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">GVCN</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="font-size:8pt">…………………</div></td>';
+  h += '</tr></table>';
+
+  h += '</div>';
+  return h;
 }
 
 function buildSelfSheetHtmlForStudent(st, ctx) {
@@ -14200,7 +14398,21 @@ function buildSelfSheetHtmlForStudent(st, ctx) {
     }
   } catch (errD) {}
 
-  // A5: 148×210mm — lề đều 2 bên (không co hẹp giữa trang)
+  // Phiếu học kỳ: mẫu mới PHIẾU ĐÁNH GIÁ CÁ NHÂN (CK1/CK2)
+  var isHkScope = (ctx.scope === "hk" || ctx.scope === "hk1" || ctx.scope === "hk2" ||
+    ctx.hk === "hk1" || ctx.hk === "hk2" ||
+    (ctx.periodLabel && /HỌC\s*KỲ/i.test(String(ctx.periodLabel))));
+  if (isHkScope) {
+    return buildSelfSheetHtmlSemester(st, ctx, {
+      name: name, team: team, schoolTitle: schoolTitle,
+      bonusLines: bonusLines, violLines: violLines,
+      sumScore: sumScore, classPos: classPos, rk: rk,
+      leaderName: leaderName, dDay: dDay, dMon: dMon, dYear: dYear,
+      nameFitStyle: nameFitStyle
+    });
+  }
+
+  // A5: 148×210mm — lề đều 2 bên (không co hẹp giữa trang) — mẫu THÁNG / CẢ NĂM
   var h = "";
   h += '<div class="self-sheet-one" style="font-family:\'Times New Roman\',Times,serif;font-size:10.5pt;color:#000;background:#fff;width:136mm;max-width:136mm;min-height:190mm;padding:6mm 6mm 9mm 6mm;margin:0 auto;line-height:1.3;box-sizing:border-box;page-break-after:always;overflow:visible">';
   h += '<p style="text-align:center;font-weight:bold;margin:0 0 1pt 0;font-size:11pt">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</p>';
