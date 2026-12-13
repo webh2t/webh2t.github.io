@@ -13713,8 +13713,8 @@ function classifyHocLucFromScores(row) {
   return { label: "Chưa đạt", color: "#b91c1c" };
 }
 
-/** Lời nhận xét GVCN ngắn (≤2 dòng) — tham khảo TT 22/2021, cá nhân hóa theo HS */
-function buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusCount, violCount, tbmVal, sumScore) {
+/** Lời nhận xét GVCN ngắn (≤2 dòng) — TT 22/2021; kết hợp TBM, vị thứ, VP + điểm mạnh */
+function buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusCount, violCount, tbmVal, sumScore, bonusHints) {
   var firstName = "";
   if (st && st.name) {
     var parts = String(st.name).trim().split(/\s+/);
@@ -13724,45 +13724,56 @@ function buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusCount, violCount
   var rl = (rk && rk.label) ? String(rk.label).replace(/★+/g, "").trim() : "—";
   var pos = classPos != null && classPos !== "…" ? String(classPos) : "";
   var tbm = tbmVal && tbmVal !== "—" ? tbmVal : "";
+  // Gợi ý điểm mạnh ngắn (1 cụm)
+  var strength = "";
+  if (bonusHints && bonusHints.length) {
+    var raw = String(bonusHints[0] || "").replace(/\s*\(\d+\s*lần\)\s*$/i, "").trim();
+    if (raw.length > 42) raw = raw.slice(0, 40) + "…";
+    if (raw) strength = raw;
+  }
   var variants = [];
 
   if (xl === "Tốt" && violCount === 0) {
     variants = [
-      firstName + " học tập xuất sắc (TBM " + tbm + "), ý thức kỷ luật tốt, tích cực xây dựng bài. Tiếp tục phát huy trong kỳ tới.",
-      firstName + " đạt học lực Tốt, không vi phạm nề nếp, nhiệt tình tham gia hoạt động lớp. Cần duy trì phong độ."
+      firstName + " học lực Tốt (TBM " + tbm + ", vị thứ " + (pos || "…") + ")" +
+        (strength ? "; nổi bật: " + strength : ", ý thức tốt") + ". Tiếp tục phát huy trong kỳ tới.",
+      firstName + " đạt Tốt, không vi phạm" + (strength ? ", tích cực " + strength.toLowerCase() : ", tham gia lớp tốt") + ". Duy trì phong độ học tập và nề nếp."
     ];
   } else if (xl === "Tốt") {
     variants = [
-      firstName + " học lực Tốt (TBM " + tbm + "); có một số lần vi phạm nhẹ. Cần giữ vững kết quả học và hạn chế sai sót nề nếp.",
-      firstName + " đạt Tốt về học tập, xếp vị thứ " + (pos || "…") + ". Cần chú ý hơn về tác phong để hoàn thiện bản thân."
+      firstName + " học lực Tốt (TBM " + tbm + "); còn " + violCount + " lỗi VP. Cần giữ kết quả học, hạn chế sai sót nề nếp.",
+      firstName + " đạt Tốt, vị thứ " + (pos || "…") + (strength ? "; ưu điểm: " + strength : "") + ". Chú ý hơn về tác phong."
     ];
   } else if (xl === "Khá" && violCount === 0) {
     variants = [
-      firstName + " học lực Khá, ý thức chấp hành tốt. Cần nỗ lực thêm ở một số môn để tiến tới mức Tốt.",
-      firstName + " có ý thức học tập và rèn luyện tốt. Khuyến khích phát biểu, ôn tập đều các môn."
+      firstName + " học lực Khá (TBM " + tbm + ")" + (strength ? "; " + strength : ", ý thức chấp hành tốt") + ". Nỗ lực thêm để tiến tới mức Tốt.",
+      firstName + " đạt Khá, không vi phạm. Khuyến khích phát biểu, ôn đều các môn."
     ];
   } else if (xl === "Khá") {
     variants = [
-      firstName + " học lực Khá (TBM " + tbm + "); còn " + violCount + " lần vi phạm. Cần khắc phục nề nếp và ôn tập môn yếu.",
-      firstName + " đạt Khá về học tập, xếp loại rèn luyện " + rl + ". Hạn chế tái phạm, chủ động xây dựng bài."
+      firstName + " học lực Khá (TBM " + tbm + "); " + violCount + " lần VP" +
+        (strength ? ". Có ưu điểm: " + strength : "") + ". Cần khắc phục nề nếp, ôn môn yếu.",
+      firstName + " đạt Khá, rèn luyện " + rl + ", vị thứ " + (pos || "…") + ". Hạn chế tái phạm, chủ động xây dựng bài."
     ];
   } else if (xl === "Đạt" && violCount <= 1) {
     variants = [
-      firstName + " hoàn thành chương trình ở mức Đạt. Cần dành thêm thời gian ôn tập môn dưới trung bình, giữ ý thức lớp.",
-      firstName + " đạt yêu cầu tối thiểu; vị thứ " + (pos || "…") + ". Phấn đấu nâng điểm các môn còn thấp trong kỳ tới."
+      firstName + " hoàn thành mức Đạt (TBM " + tbm + ")" +
+        (strength ? "; " + strength : "") + ". Cần ôn môn dưới TB, giữ ý thức lớp.",
+      firstName + " đạt yêu cầu tối thiểu, vị thứ " + (pos || "…") + ". Phấn đấu nâng điểm các môn còn thấp."
     ];
   } else if (xl === "Đạt") {
     variants = [
-      firstName + " học lực Đạt; còn " + violCount + " lần vi phạm. Cần nghiêm túc chấp hành nội quy và tăng cường tự học.",
-      firstName + " kết quả học còn hạn chế, rèn luyện " + rl + ". Phụ huynh phối hợp nhắc nhở học tập, nề nếp."
+      firstName + " học lực Đạt; còn " + violCount + " lần VP" +
+        (strength ? ". Ưu điểm: " + strength : "") + ". Cần nghiêm túc nội quy và tự học.",
+      firstName + " kết quả còn hạn chế, rèn luyện " + rl + ". Phụ huynh phối hợp nhắc học tập, nề nếp."
     ];
   } else {
     variants = [
-      firstName + " chưa đạt yêu cầu về học lực (TBM " + (tbm || "…") + "). Cần kế hoạch ôn tập rõ ràng và hạn chế vi phạm.",
-      firstName + " cần nỗ lực nhiều hơn ở các môn yếu; ý thức kỷ luật chưa ổn định. GVCN sẽ theo dõi sát trong kỳ tới."
+      firstName + " chưa đạt học lực (TBM " + (tbm || "…") + ")" +
+        (violCount ? "; " + violCount + " lần VP" : "") + ". Cần kế hoạch ôn tập và hạn chế vi phạm.",
+      firstName + " cần nỗ lực ở môn yếu; kỷ luật chưa ổn định. GVCN theo dõi sát trong kỳ tới."
     ];
   }
-  // Cá nhân hóa nhẹ theo id để tránh trùng hoàn toàn giữa HS
   var idx = 0;
   if (st && st.id) {
     var h = 0, s = String(st.id);
@@ -14073,49 +14084,63 @@ function downloadSelfJpg() {
   if (typeof html2canvas === "undefined") { alert("Chưa tải html2canvas"); return; }
   var sheet = el.querySelector(".self-sheet-one") || el;
   var host = document.createElement("div");
-  host.style.cssText = "position:fixed;left:-9999px;top:0;width:160mm;background:#fff;z-index:-1";
+  host.style.cssText = "position:fixed;left:-9999px;top:0;width:148mm;background:#fff;z-index:-1";
   host.innerHTML = sheet.outerHTML;
   document.body.appendChild(host);
   var target = host.querySelector(".self-sheet-one") || host.firstElementChild;
   if (target) {
-    target.style.width = "148mm";
-    target.style.maxWidth = "148mm";
+    target.style.width = "136mm";
+    target.style.maxWidth = "136mm";
     target.style.boxSizing = "border-box";
+    target.style.overflow = "visible";
   }
   html2canvas(target, {
-    scale: 2.5,
+    scale: 3,
     backgroundColor: "#ffffff",
     useCORS: true,
     logging: false,
-    windowWidth: Math.max(target.scrollWidth, 560),
-    windowHeight: (target.scrollHeight || 800) + 20,
+    windowWidth: 560,
+    windowHeight: (target.scrollHeight || 900) + 40,
     onclone: function(doc) {
       try {
-        doc.querySelectorAll(".exam-score-table th, .exam-score-table td").forEach(function(cell) {
+        // Bảng điểm HK — căn giữa, không wrap header
+        doc.querySelectorAll(".hk-score-table, .exam-score-table").forEach(function(tbl) {
+          tbl.style.tableLayout = "fixed";
+          tbl.style.width = "100%";
+        });
+        doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td").forEach(function(cell) {
           cell.style.textAlign = "center";
           cell.style.verticalAlign = "middle";
           cell.setAttribute("align", "center");
           cell.setAttribute("valign", "middle");
           cell.style.fontFamily = "Arial,Helvetica,sans-serif";
-          cell.style.whiteSpace = "nowrap";
-          cell.style.overflow = "visible";
-          cell.style.padding = "6px 2px";
+          cell.style.overflow = "hidden";
         });
-        doc.querySelectorAll(".exam-score-table th").forEach(function(th) {
-          th.style.fontSize = "8px";
+        doc.querySelectorAll(".hk-score-table th, .exam-score-table th").forEach(function(th) {
+          th.style.fontSize = "7.5px";
           th.style.fontWeight = "800";
+          th.style.whiteSpace = "nowrap";
+          th.style.padding = "3px 0";
+          th.style.lineHeight = "1.1";
         });
-        doc.querySelectorAll(".exam-score-table td").forEach(function(td) {
+        doc.querySelectorAll(".hk-score-table td, .exam-score-table td").forEach(function(td) {
           td.style.fontSize = "11px";
-          td.style.fontWeight = "800";
+          td.style.fontWeight = "700";
+          td.style.padding = "4px 0";
+        });
+        // Vi phạm 2 cột — giữ cỡ chữ
+        doc.querySelectorAll(".hk-viol-2col td, .hk-viol-2col div").forEach(function(n) {
+          n.style.fontSize = "8.5px";
+          n.style.lineHeight = "1.35";
+          n.style.fontFamily = "Times New Roman,Times,serif";
         });
       } catch (e) {}
     }
   }).then(function(canvas) {
     try { document.body.removeChild(host); } catch (e) {}
     var a = document.createElement("a");
-    a.download = "TuDanhGia.jpg";
-    a.href = canvas.toDataURL("image/jpeg", 0.93);
+    a.download = "TuDanhGia_HK.jpg";
+    a.href = canvas.toDataURL("image/jpeg", 0.94);
     a.click();
   }).catch(function(err) {
     try { document.body.removeChild(host); } catch (e) {}
@@ -14219,7 +14244,8 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var violShort = stripDates(violLines);
 
   // Header môn ngang (10 cột)
-  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KT-PL", "Anh", "Quốc phòng", "Công nghệ", "TBM"];
+  // Nhãn ngắn — tránh cắt chữ trên A5 / JPG (Q.phòng, C.nghệ)
+  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KT-PL", "Anh", "Q.phòng", "C.nghệ", "TBM"];
   var hdrKeys = ["TOÁN", "TIN", "VĂN", "SỬ", "ĐỊA", "KT-PL", "T.ANH", "GDQP", "C.NGHỆ", "TBM"];
 
   var h = "";
@@ -14228,15 +14254,15 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var schoolDisp = schoolTitle.replace(/^TRƯỜNG\s+/i, "TRƯỜNG ");
   // Header 2 cột — gạch chân cách chữ, căn giữa khối
   h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 4pt 0"><tr>';
-  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.45;text-align:center">';
+  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.5;text-align:center">';
   h += '<div style="font-weight:700">SỞ GD&ĐT KHÁNH HÒA</div>';
-  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:2pt">' + schoolDisp + '</div>';
-  h += '<div style="border-bottom:2px solid #ca8a04;width:88%;margin:3pt auto 0"></div>';
+  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:3pt;margin-bottom:2pt">' + schoolDisp + '</div>';
+  h += '<div style="border-bottom:2px solid #ca8a04;width:55%;margin:0 auto"></div>';
   h += '</td>';
-  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.45">';
+  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.5">';
   h += '<div style="font-weight:800">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
-  h += '<div style="font-weight:700;margin-top:2pt">Độc lập - Tự do - Hạnh phúc</div>';
-  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:72%;margin:3pt auto 0"></div>';
+  h += '<div style="font-weight:700;margin-top:3pt;margin-bottom:2pt">Độc lập - Tự do - Hạnh phúc</div>';
+  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:48%;margin:0 auto"></div>';
   h += '</td></tr></table>';
 
   h += '<p style="text-align:center;margin:6pt 0 1pt;font-size:13pt;font-weight:900;color:#1e3a8a;letter-spacing:0.03em">PHIẾU ĐÁNH GIÁ CÁ NHÂN</p>';
@@ -14247,23 +14273,26 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
 
   // ===== 1. BẢNG ĐIỂM 10 cột × 3 hàng — căn giữa =====
   h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">1. BẢNG ĐIỂM 9 MÔN CUỐI ' + (isHk2 ? "HK2" : "HK1") + '</div>';
-  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;font-size:8pt;margin:0 0 6pt 0;text-align:center">';
-  h += '<tr>';
+  h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:0 0 6pt 0;text-align:center">';
+  h += '<colgroup>';
+  for (var ci = 0; ci < 10; ci++) h += '<col style="width:10%">';
+  h += '</colgroup><tr>';
   hdrLabels.forEach(function(lab) {
-    h += '<th style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:800;background:#f1f5f9;font-size:7.5pt;line-height:1.15">' + lab + '</th>';
+    h += '<th style="border:1px solid #0f172a;padding:2pt 0;text-align:center;vertical-align:middle;font-weight:800;background:#f1f5f9;' +
+      'font-size:7pt;line-height:1.15;white-space:nowrap">' + lab + '</th>';
   });
   h += '</tr><tr>';
   hdrKeys.forEach(function(key) {
     var val = key === "TBM" ? tbmVal : scoreCell(key);
     var bg = key === "TBM" ? "#eff6ff" : "#fff";
-    h += '<td style="border:1px solid #0f172a;padding:4pt 1pt;text-align:center;vertical-align:middle;font-weight:700;background:' + bg + ';font-size:9pt">' + (val || "") + '</td>';
+    h += '<td style="border:1px solid #0f172a;padding:3pt 0;text-align:center;vertical-align:middle;font-weight:700;background:' + bg + ';font-size:9pt">' + (val || "") + '</td>';
   });
   h += '</tr><tr>';
-  h += '<td colspan="4" style="border:1px solid #0f172a;padding:3pt 3pt;text-align:center;vertical-align:middle;font-size:8pt"><b>Điểm môn &lt; 5.0:</b> ' + lowSubText + '</td>';
-  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-size:8pt"><b>Xếp hạng</b></td>';
-  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt">' + vtVal + '</td>';
-  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-size:8pt"><b>Xếp loại</b></td>';
-  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8.5pt;color:' + (hocLuc.color || "#0f172a") + '">' + hocLuc.label + '</td>';
+  h += '<td colspan="4" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Điểm môn &lt; 5.0:</b> ' + lowSubText + '</td>';
+  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp hạng</b></td>';
+  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt">' + vtVal + '</td>';
+  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp loại</b></td>';
+  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8pt;color:' + (hocLuc.color || "#0f172a") + '">' + hocLuc.label + '</td>';
   h += '</tr></table>';
 
   // ===== 2. RÈN LUYỆN =====
@@ -14281,25 +14310,25 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
     h += '<div style="font-size:8.5pt;color:#64748b;margin:0 0 4pt 10pt;font-style:italic">Không có ưu điểm ghi nhận trong kỳ.</div>';
   }
 
-  // b. Vi phạm — đánh số; nhiều mục → 2 cột
+  // b. Vi phạm — đánh số; ≥4 mục → 2 cột, cỡ chữ cố định
   h += '<div style="font-weight:800;font-size:9.5pt;margin:0 0 2pt">b. Vi phạm</div>';
   if (violShort.length) {
-    if (violShort.length >= 5) {
+    if (violShort.length >= 4) {
       var midV = Math.ceil(violShort.length / 2);
-      h += '<table width="100%" cellpadding="0" cellspacing="0" style="font-size:8.5pt;line-height:1.4;margin:0 0 4pt 0"><tr>';
-      h += '<td width="50%" style="vertical-align:top;padding-left:10pt">';
+      h += '<table class="hk-viol-2col" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;width:100%;font-size:8pt;line-height:1.35;margin:0 0 4pt 0;font-family:\'Times New Roman\',Times,serif"><tr>';
+      h += '<td width="50%" style="vertical-align:top;padding:0 4pt 0 10pt;font-size:8pt">';
       violShort.slice(0, midV).forEach(function(l, i) {
-        h += '<div style="margin:1pt 0">' + (i + 1) + ". " + l + "</div>";
+        h += '<div style="margin:1.5pt 0;font-size:8pt">' + (i + 1) + ". " + l + "</div>";
       });
-      h += '</td><td width="50%" style="vertical-align:top;padding-left:8pt">';
+      h += '</td><td width="50%" style="vertical-align:top;padding:0 2pt 0 6pt;font-size:8pt">';
       violShort.slice(midV).forEach(function(l, i) {
-        h += '<div style="margin:1pt 0">' + (midV + i + 1) + ". " + l + "</div>";
+        h += '<div style="margin:1.5pt 0;font-size:8pt">' + (midV + i + 1) + ". " + l + "</div>";
       });
       h += "</td></tr></table>";
     } else {
-      h += '<div style="font-size:8.5pt;line-height:1.4;margin:0 0 4pt 10pt">';
+      h += '<div style="font-size:8.5pt;line-height:1.4;margin:0 0 4pt 10pt;font-family:\'Times New Roman\',Times,serif">';
       violShort.forEach(function(l, i) {
-        h += '<div style="margin:1pt 0">' + (i + 1) + ". " + l + "</div>";
+        h += '<div style="margin:1.5pt 0">' + (i + 1) + ". " + l + "</div>";
       });
       h += "</div>";
     }
@@ -14331,9 +14360,9 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   h += '<div style="font-size:9pt;margin:2pt 0 4pt">Ý kiến chung của tổ: ' + dotsLong + '</div>';
 
   // 4. Ý kiến GVCN — tự động 2 dòng
-  var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusShort.length, violShort.length, tbmVal, sumScore);
+  var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusShort.length, violShort.length, tbmVal, sumScore, bonusShort);
   h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>4. Ý kiến GVCN:</b></div>';
-  h += '<div style="font-size:8.5pt;line-height:1.45;margin:0 0 2pt;padding:3pt 4pt;border:1px solid #cbd5e1;border-radius:3pt;min-height:22pt;background:#f8fafc">' + gvcnRemark + '</div>';
+  h += '<div style="font-size:8.5pt;line-height:1.45;margin:0 0 2pt 8pt;padding:3pt 6pt;border:1px solid #cbd5e1;border-radius:3pt;min-height:22pt;background:#f8fafc;text-align:left">' + gvcnRemark + '</div>';
 
   // 5–6. Dòng chấm đều
   var dotsLine = "……………………………………………………………………………………………";
@@ -14520,7 +14549,7 @@ function buildSelfSheetHtmlForStudent(st, ctx) {
       dMon = String(mNum).padStart(2, "0");
       dYear = String(yNum);
     } else if (ctx.scope === "hk1" || (ctx.hk === "hk1")) {
-      dDay = "26"; dMon = "12"; dYear = "2026";
+      dDay = "31"; dMon = "12"; dYear = "2026"; // cuối HK1 = cuối tháng 12
     } else if (ctx.scope === "hk2" || (ctx.hk === "hk2")) {
       dDay = "31"; dMon = "05"; dYear = "2027";
     } else if (ctx.scope === "year") {
@@ -14745,47 +14774,53 @@ function downloadSelfClassAllJpg() {
     host.innerHTML = buildSelfSheetHtmlForStudent(st, ctx);
     var sheet = host.querySelector(".self-sheet-one") || host.firstElementChild;
     if (sheet) {
-      sheet.style.width = "148mm";
-      sheet.style.maxWidth = "148mm";
+      sheet.style.width = "136mm";
+      sheet.style.maxWidth = "136mm";
       sheet.style.boxSizing = "border-box";
+      sheet.style.overflow = "visible";
     }
     html2canvas(sheet, {
-      scale: 2.5,
+      scale: 3,
       backgroundColor: "#ffffff",
       logging: false,
       useCORS: true,
-      windowWidth: Math.max(sheet.scrollWidth, 560),
-      windowHeight: sheet.scrollHeight + 20,
+      windowWidth: 560,
+      windowHeight: (sheet.scrollHeight || 900) + 40,
       onclone: function(doc) {
-        // Ép môn + điểm căn giữa tuyệt đối (middle / center) khi xuất ZIP JPG
         try {
-          doc.querySelectorAll(".exam-score-table th, .exam-score-table td").forEach(function(cell) {
+          doc.querySelectorAll(".hk-score-table, .exam-score-table").forEach(function(tb) {
+            tb.style.tableLayout = "fixed";
+            tb.style.width = "100%";
+          });
+          doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td").forEach(function(cell) {
             cell.style.textAlign = "center";
             cell.style.verticalAlign = "middle";
             cell.setAttribute("align", "center");
             cell.setAttribute("valign", "middle");
             cell.style.fontFamily = "Arial,Helvetica,sans-serif";
-            cell.style.whiteSpace = "nowrap";
-            cell.style.overflow = "visible";
-            cell.style.padding = "6px 2px";
-            cell.style.lineHeight = "1.25";
+            cell.style.overflow = "hidden";
           });
-          doc.querySelectorAll(".exam-score-table th").forEach(function(th) {
-            th.style.fontSize = "8px";
+          doc.querySelectorAll(".hk-score-table th, .exam-score-table th").forEach(function(th) {
+            th.style.fontSize = "7.5px";
             th.style.fontWeight = "800";
+            th.style.whiteSpace = "nowrap";
+            th.style.padding = "3px 0";
+            th.style.lineHeight = "1.1";
           });
-          doc.querySelectorAll(".exam-score-table td").forEach(function(td) {
+          doc.querySelectorAll(".hk-score-table td, .exam-score-table td").forEach(function(td) {
             if (td.getAttribute("colspan")) {
               td.style.fontSize = "7.5px";
               td.style.fontWeight = "700";
             } else {
               td.style.fontSize = "11px";
-              td.style.fontWeight = "800";
+              td.style.fontWeight = "700";
             }
+            td.style.padding = "4px 0";
           });
-          doc.querySelectorAll(".exam-score-table").forEach(function(tb) {
-            tb.style.tableLayout = "fixed";
-            tb.style.width = "100%";
+          doc.querySelectorAll(".hk-viol-2col td, .hk-viol-2col div").forEach(function(n) {
+            n.style.fontSize = "8.5px";
+            n.style.lineHeight = "1.35";
+            n.style.fontFamily = "Times New Roman,Times,serif";
           });
         } catch (eOn) {}
       }
