@@ -8260,17 +8260,58 @@ function editEntry(eid) {
       timesOpts += '<option value="' + ti + '"' + (Number(e.times || 1) === ti ? " selected" : "") + ">" + ti + "</option>";
     }
 
+    // Loại hiện tại
+    var curType = "violation";
+    if (e.type === "bonus" || e.type === "u" || (e.contentCode && String(e.contentCode).charAt(0).toLowerCase() === "u") || Number(e.points) > 0) {
+      curType = "bonus";
+    }
+    if (e.type === "silent" || e.type === "im") curType = "silent";
+
+    function buildCatalogOpts(type, selectedCode) {
+      var list = type === "bonus"
+        ? ((typeof bonuses !== "undefined" && bonuses && bonuses.length) ? bonuses : DEFAULT_BONUSES)
+        : ((typeof violations !== "undefined" && violations && violations.length) ? violations : DEFAULT_VIOLATIONS);
+      var html = "";
+      var found = false;
+      list.forEach(function(it) {
+        var code = String(it.code || "").toLowerCase();
+        var sel = (selectedCode && code === String(selectedCode).toLowerCase()) ? " selected" : "";
+        if (sel) found = true;
+        var pts = Number(it.points || 0);
+        var ptsLab = pts > 0 ? ("+" + pts) : String(pts);
+        html += '<option value="' + code + '" data-pts="' + pts + '" data-text="' +
+          String(it.text || "").replace(/"/g, "&quot;") + '"' + sel + ">" +
+          code + ". " + (it.text || "") + " (" + ptsLab + ")</option>";
+      });
+      if (selectedCode && !found) {
+        html = '<option value="' + String(selectedCode).toLowerCase() + '" selected>' +
+          (e.contentText || e.contentCode || selectedCode) + "</option>" + html;
+      }
+      return html || '<option value="">— Chọn danh mục —</option>';
+    }
+
+    var curCode = String(e.contentCode || "").toLowerCase().replace(/\s/g, "");
     var panel = document.createElement("div");
     panel.id = "quickEditPanel";
-    panel.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:200;background:#fff;border:2px solid #2563eb;border-radius:16px;padding:1.1rem 1.25rem;box-shadow:0 20px 50px rgba(15,23,42,0.25);max-width:420px;width:92%;color:#0f172a";
+    panel.style.cssText = "position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:200;background:#fff;border:2px solid #2563eb;border-radius:16px;padding:1.1rem 1.25rem;box-shadow:0 20px 50px rgba(15,23,42,0.25);max-width:440px;width:94%;color:#0f172a;max-height:90vh;overflow:auto";
     panel.innerHTML =
-      '<div style="font-weight:800;color:#1d4ed8;margin-bottom:0.5rem">Sửa nhanh bản ghi</div>' +
-      '<div style="font-size:0.9rem;margin-bottom:0.75rem"><b>' + (e.studentName || "") + '</b><br/><span style="color:#64748b">' + (e.contentText || e.contentCode || "") + "</span></div>" +
-      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">Ngày</label>' +
-      '<select id="qeDate" style="width:100%;margin-bottom:0.6rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' + dateOpts + "</select>" +
-      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">Môn</label>' +
-      '<select id="qeSubject" style="width:100%;margin-bottom:0.6rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' + subOpts + "</select>" +
-      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">Số lần</label>' +
+      '<div style="font-weight:800;color:#1d4ed8;margin-bottom:0.45rem">Sửa nhanh bản ghi</div>' +
+      '<div style="font-size:0.9rem;margin-bottom:0.7rem"><b>' + (e.studentName || "") + "</b>" +
+      ' <span style="color:#64748b;font-size:0.8rem">· Tổ ' + (e.team || "?") + "</span></div>" +
+      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">1. Ngày</label>' +
+      '<select id="qeDate" style="width:100%;margin-bottom:0.55rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' + dateOpts + "</select>" +
+      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">2. Môn</label>' +
+      '<select id="qeSubject" style="width:100%;margin-bottom:0.55rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' + subOpts + "</select>" +
+      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">3. Loại nội dung</label>' +
+      '<select id="qeType" style="width:100%;margin-bottom:0.55rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' +
+        '<option value="bonus"' + (curType === "bonus" ? " selected" : "") + ">🟢 Ưu điểm (u)</option>" +
+        '<option value="violation"' + (curType === "violation" ? " selected" : "") + ">🔴 Vi phạm (v)</option>" +
+      "</select>" +
+      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">4. Danh mục</label>' +
+      '<select id="qeCatalog" style="width:100%;margin-bottom:0.55rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' +
+        buildCatalogOpts(curType === "bonus" ? "bonus" : "violation", curCode) +
+      "</select>" +
+      '<label style="display:block;font-size:0.8rem;font-weight:700;margin-bottom:0.2rem">5. Số lần</label>' +
       '<select id="qeTimes" style="width:100%;margin-bottom:0.85rem;padding:0.5rem;border:1.5px solid #cbd5e1;border-radius:10px">' + timesOpts + "</select>" +
       '<div style="display:flex;gap:0.5rem;justify-content:flex-end">' +
       '<button type="button" id="qeCancel" style="padding:0.5rem 1rem;border-radius:10px;border:1px solid #cbd5e1;background:#f8fafc;font-weight:600">Hủy</button>' +
@@ -8278,15 +8319,38 @@ function editEntry(eid) {
       "</div>";
     document.body.appendChild(panel);
 
+    // Đổi loại → nạp lại danh mục
+    document.getElementById("qeType").onchange = function() {
+      var t = this.value === "bonus" ? "bonus" : "violation";
+      var sel = document.getElementById("qeCatalog");
+      if (sel) sel.innerHTML = buildCatalogOpts(t, "");
+    };
+
     document.getElementById("qeCancel").onclick = function() { panel.remove(); };
     document.getElementById("qeSave").onclick = function() {
       var nd = (document.getElementById("qeDate") || {}).value || e.date;
       var ns = (document.getElementById("qeSubject") || {}).value;
       var nt = Number((document.getElementById("qeTimes") || {}).value || e.times || 1) || 1;
-      var pts = Number(e.points || 0);
+      var nType = (document.getElementById("qeType") || {}).value || "violation";
+      var catSel = document.getElementById("qeCatalog");
+      var nCode = catSel ? String(catSel.value || "").toLowerCase() : "";
+      var opt = catSel && catSel.options[catSel.selectedIndex] ? catSel.options[catSel.selectedIndex] : null;
+      var pts = opt ? Number(opt.getAttribute("data-pts") || 0) : Number(e.points || 0);
+      var nText = opt ? String(opt.getAttribute("data-text") || opt.textContent || "").trim() : (e.contentText || "");
+      // Bỏ phần "(+/-N)" cuối label option nếu còn
+      nText = nText.replace(/\s*\([+\-]?\d+\)\s*$/, "").replace(/^[uv]\d{1,3}[\.\:\-\s)]+/i, "").trim() || nText;
+
       e.date = nd;
       e.subject = ns;
       e.times = nt;
+      e.type = nType === "bonus" ? "bonus" : "violation";
+      if (nCode) {
+        e.contentCode = nCode;
+        e.contentText = (nCode + ". " + nText).replace(/^\.\s*/, "");
+        if (nText && nText.toLowerCase().indexOf(nCode) === 0) e.contentText = nText;
+        else e.contentText = nCode + ". " + nText;
+      }
+      e.points = pts;
       e.total = pts * nt;
       e.updatedAt = new Date().toISOString();
       e.syncStatus = "pending";
@@ -8320,7 +8384,20 @@ function editEntry(eid) {
         var cid = currentUser.classId;
         if (cid && firebaseReady && db) {
           db.collection("qlnn_classes").doc(cid).collection("entries").doc(String(e.id)).set(
-            Object.assign({}, e, { updatedAt: e.updatedAt, times: nt, total: e.total, syncStatus: "synced" }),
+            Object.assign({}, e, {
+              updatedAt: e.updatedAt,
+              date: e.date,
+              subject: e.subject,
+              times: nt,
+              type: e.type,
+              contentCode: e.contentCode,
+              contentText: e.contentText,
+              points: e.points,
+              total: e.total,
+              weekday: e.weekday,
+              syncStatus: "synced",
+              version: e.version
+            }),
             { merge: true }
           ).then(function() {
             e.syncStatus = "synced";
@@ -8329,6 +8406,8 @@ function editEntry(eid) {
             console.warn(err);
             if (typeof setSyncStatus === "function") setSyncStatus("Đã sửa máy · Cloud chưa OK", false);
           });
+        } else if (typeof setSyncStatus === "function") {
+          setSyncStatus("Đã sửa máy · Chờ đồng bộ cloud", false);
         }
       } catch (err) { console.warn(err); }
       try { if (typeof saveClassData === "function") saveClassData(); } catch (err) { console.warn(err); }
@@ -8342,7 +8421,8 @@ function editEntry(eid) {
       } catch (err) {}
       var msg = document.getElementById("formMsg");
       if (msg) {
-        msg.textContent = "Đã cập nhật: " + (e.studentName || "") + " · Ngày " + nd + " · " + (ns || "—") + " · ×" + nt + " · đang đồng bộ cloud";
+        msg.textContent = "Đã cập nhật: " + (e.studentName || "") + " · " + (e.contentCode || "") +
+          " · Ngày " + nd + " · " + (ns || "—") + " · ×" + nt + " · điểm " + e.total + " · đang đồng bộ cloud";
         msg.className = "mt-3 text-sm font-semibold text-green-700";
         msg.classList.remove("hidden");
       }
