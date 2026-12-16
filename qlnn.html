@@ -14064,9 +14064,12 @@ function uploadSdghsExamFile(ev) {
       if (typeof saveClassData === "function") {
         try { saveClassData({ syncMeta: false }); } catch (e2) {}
       }
-      // Không tự chọn tất cả kỳ — GV bấm từng nút để chèn đúng sheet
+      // Chỉ bật các kỳ có sheet trong file vừa upload → phiếu mới hiện điểm
       if (!window._nbSelfSelectedExams) window._nbSelfSelectedExams = {};
-      alert("Đã nhập điểm TBM · " + imported + " dòng có điểm.\nBấm đúng 1 (hoặc vài) nút kỳ điểm để chèn vào phiếu — mỗi nút = 1 sheet.");
+      Object.keys(EXAM_PERIOD_META).forEach(function(pk) {
+        if (next[pk] && Object.keys(next[pk]).length) window._nbSelfSelectedExams[pk] = true;
+      });
+      alert("Đã nhập điểm TBM · " + imported + " dòng có điểm.\nĐã gắn các kỳ có trong file vào phiếu.");
       if (typeof fillSelfAssessment === "function") fillSelfAssessment();
       // re-render notebook section if possible
       try {
@@ -14100,18 +14103,10 @@ function renderSelfAssessmentForms(scope, mon, hk, weekNos, nW, gvcn, cls, schoo
   Object.keys(window._nbSelfSelectedExams).forEach(function(k) {
     if (allowedExams.indexOf(k) < 0) delete window._nbSelfSelectedExams[k];
   });
-  // Học kỳ: mặc định bật CK1/CK2 để phiếu lấy bảng điểm cuối kỳ
-  if (scope === "hk" || scope === "hk1" || scope === "hk2" || hk === "hk1" || hk === "hk2") {
-    var ckDef = (hk === "hk2" || scope === "hk2") ? "CK2" : "CK1";
-    if (allowedExams.indexOf(ckDef) >= 0) window._nbSelfSelectedExams[ckDef] = true;
-  }
+  // Không mặc định bật CK1/CK2 — chỉ hiện điểm sau khi Upload TBM.xlsx (hoặc bấm nút kỳ điểm)
   let h = '<div class="mt-6">';
   h += '<h3 class="font-bold text-yellow-400 mb-2 text-lg">BẢN TỰ ĐÁNH GIÁ CÁ NHÂN THEO ' + scopeTitle + '</h3>';
-  if (scope === "hk" || scope === "hk1" || scope === "hk2") {
-    h += '<p class="text-sm text-slate-600 mb-3">Mẫu <b>PHIẾU ĐÁNH GIÁ CÁ NHÂN</b> (A5) · Bảng điểm 9 môn cuối kỳ (sheet CK) · Rèn luyện tác phong cả kỳ · Upload <b>TBM.xlsx</b> sheet <b>CK1 11B9</b> / <b>CK2 11B9</b> · Xuất ZIP cả lớp 48 HS</p>';
-  } else {
-    h += '<p class="text-sm text-slate-300 mb-3">Tự động điền mục 1–3 từ dữ liệu thi đua · Mục 4: điểm kiểm tra (TBM.xlsx · TX/GK/CK/CN) · Mục 5: ý kiến cá nhân · Chọn 1 HS hoặc <b>Cả lớp</b></p>';
-  }
+  h += '<p class="text-sm text-slate-600 mb-3">Mẫu <b>PHIẾU ĐÁNH GIÁ CÁ NHÂN</b> (A5) · Ô điểm <b>mặc định trống</b> · Chỉ hiện điểm sau <b>Upload TBM.xlsx</b> (sheet CK1/CK2/TX/GK…) · Rèn luyện từ dữ liệu thi đua · Xuất JPG / ZIP cả lớp</p>';
   h += '<div class="mb-3 no-print flex flex-wrap gap-2 items-end">';
   h += '<div><label class="text-sm text-slate-300 block">Chọn học sinh / lớp</label>';
   h += '<select id="nbSelfStudent" class="input-field text-base py-2" onchange="fillSelfAssessment()">' +
@@ -14274,24 +14269,55 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var isHk2 = (ctx.hk === "hk2" || ctx.scope === "hk2" ||
     (ctx.periodLabel && /HỌC\s*KỲ\s*2/i.test(String(ctx.periodLabel))));
   var ckKey = isHk2 ? "CK2" : "CK1";
+  // Tháng: ưu tiên kỳ điểm đang được chọn (TX/GK/CK)
+  if (ctx.scope === "month" || ctx.scope === "year") {
+    var selE = window._nbSelfSelectedExams || {};
+    var allowedE = [];
+    try { allowedE = examKeysForScope(ctx.scope, ctx.mon || ctx.monthNum, ctx.hk) || []; } catch (eA) {}
+    var picked = allowedE.filter(function(k) { return !!selE[k]; });
+    if (picked.length) ckKey = picked[picked.length - 1];
+    else ckKey = null;
+  }
   var hkLabel = isHk2 ? "HỌC KỲ 2" : "HỌC KỲ 1";
+  if (ctx.scope === "month") hkLabel = "THÁNG " + (ctx.mon || ctx.monthNum || "");
+  if (ctx.scope === "year") hkLabel = "CẢ NĂM";
   var yearLabel = (ctx.year || "2026 – 2027").replace(/-/g, "–");
   var cls = ctx.cls || "11B9";
 
-  var examRow = st ? getStudentExamRow(st, ckKey) : null;
-  var hocLuc = classifyHocLucFromScores(examRow);
-  var tbmVal = "—";
+  // Chỉ hiện điểm khi GV đã chọn kỳ / vừa Upload — mặc định ô trống
+  var examEnabled = false;
+  if (ckKey && window._nbSelfSelectedExams && window._nbSelfSelectedExams[ckKey]) examEnabled = true;
+  if (ctx.scope === "month" || ctx.scope === "year") {
+    examEnabled = !!(ckKey && window._nbSelfSelectedExams && window._nbSelfSelectedExams[ckKey]);
+  }
+  var examRow = (examEnabled && st && ckKey) ? getStudentExamRow(st, ckKey) : null;
+  // Có ít nhất 1 môn có điểm?
+  var hasExamScores = false;
+  if (examRow) {
+    EXAM_SUBJECTS_STAT.forEach(function(sub) {
+      var v = examRow[sub];
+      if (v != null && String(v).trim() !== "" && String(v).indexOf("Div") < 0) hasExamScores = true;
+    });
+    if (!hasExamScores && examRow["TBM"] != null && String(examRow["TBM"]).trim() !== "" && String(examRow["TBM"]).indexOf("Div") < 0) {
+      hasExamScores = true;
+    }
+  }
+  if (!hasExamScores) examRow = null;
+
+  var hocLuc = hasExamScores ? classifyHocLucFromScores(examRow) : { label: "", color: "#64748b" };
+  var tbmVal = "";
   if (examRow && examRow["TBM"] != null && String(examRow["TBM"]).indexOf("Div") < 0 && String(examRow["TBM"]).trim() !== "") {
     var tbmN = parseExamScoreNum(examRow["TBM"]);
     tbmVal = tbmN != null ? (Math.round(tbmN * 100) / 100).toString() : String(examRow["TBM"]).trim();
   }
-  var vtVal = examRow && examRow["VT"] ? String(examRow["VT"]).trim() : "—";
-  if (vtVal === "—" && examRow) {
+  var vtVal = "";
+  if (examRow && examRow["VT"] && String(examRow["VT"]).trim() !== "") {
+    vtVal = String(examRow["VT"]).trim();
+    if (!isNaN(Number(vtVal))) vtVal = String(Math.round(Number(vtVal)));
+  } else if (examRow && ckKey) {
     var ranks = computeExamRankByTbm(ckKey);
     var nk = st ? normalizeStudentNameKey(st.name) : "";
     if (ranks[nk] != null) vtVal = String(Math.round(ranks[nk]));
-  } else if (vtVal !== "—" && !isNaN(Number(vtVal))) {
-    vtVal = String(Math.round(Number(vtVal)));
   }
 
   function scoreCell(sub) {
@@ -14307,7 +14333,7 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
     var n = parseExamScoreNum(examRow && examRow[sub]);
     if (n != null && n < 5) lowSubs.push(EXAM_CK_LABELS[sub] || EXAM_SUBJECT_LABELS[sub] || sub);
   });
-  var lowSubText = lowSubs.length ? lowSubs.join(", ") : "—";
+  var lowSubText = hasExamScores ? (lowSubs.length ? lowSubs.join(", ") : "—") : "";
 
   // ƯĐ / VP: chỉ danh mục × số lần (bỏ ngày)
   function stripDates(lines) {
@@ -14439,18 +14465,24 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var dotsLong = "…………………………………………………………………………";
   h += '<div style="font-size:9pt;margin:2pt 0 4pt">Ý kiến chung của tổ: ' + dotsLong + '</div>';
 
-  // 4. Ý kiến GVCN — tự động 2 dòng
-  var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusShort.length, violShort.length, tbmVal, sumScore, bonusShort);
-  h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>4. Ý kiến GVCN:</b></div>';
-  h += '<div style="font-size:8.5pt;line-height:1.45;margin:0 0 2pt 8pt;padding:3pt 6pt;border:1px solid #cbd5e1;border-radius:3pt;min-height:22pt;background:#f8fafc;text-align:left">' + gvcnRemark + '</div>';
+  // 4. Ý kiến GVCN — chỉ hiện khi đã có điểm từ TBM.xlsx
+  var nextOpinionNo = 4;
+  if (hasExamScores) {
+    var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusShort.length, violShort.length, tbmVal, sumScore, bonusShort);
+    h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>4. Ý kiến GVCN:</b></div>';
+    h += '<div style="font-size:8.5pt;line-height:1.45;margin:0 0 2pt 8pt;padding:3pt 6pt;border:1px solid #cbd5e1;border-radius:3pt;min-height:22pt;background:#f8fafc;text-align:left">' + gvcnRemark + '</div>';
+    nextOpinionNo = 5;
+  }
 
-  // 5–6. Dòng chấm đều
+  // Ý kiến HS / PH (đánh số tiếp theo nếu ẩn mục 4)
   var dotsLine = "……………………………………………………………………………………………";
-  h += '<div style="margin:5pt 0 2pt;font-size:9.5pt"><b>5. Ý kiến của học sinh:</b> <span style="font-weight:400;font-size:8pt">(đồng ý xếp loại Hạnh kiểm cuối ' + (isHk2 ? "HK2" : "HK1") + ' và mục tiêu ' + (isHk2 ? "năm sau" : "HK2") + ')</span></div>';
+  var hsGoal = isHk2 ? "năm sau" : (ctx.scope === "month" ? "tháng sau" : "HK2");
+  var hsNote = isHk2 ? "HK2" : (ctx.scope === "month" ? ("tháng " + (ctx.mon || "")) : "HK1");
+  h += '<div style="margin:5pt 0 2pt;font-size:9.5pt"><b>' + nextOpinionNo + '. Ý kiến của học sinh:</b> <span style="font-weight:400;font-size:8pt">(đồng ý xếp loại Hạnh kiểm cuối ' + hsNote + ' và mục tiêu ' + hsGoal + ')</span></div>';
   h += '<div style="font-size:9pt;letter-spacing:0.5pt;margin:2pt 0;color:#334155">' + dotsLine + '</div>';
   h += '<div style="font-size:9pt;letter-spacing:0.5pt;margin:2pt 0 4pt;color:#334155">' + dotsLine + '</div>';
 
-  h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>6. Ý kiến của phụ huynh:</b></div>';
+  h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>' + (nextOpinionNo + 1) + '. Ý kiến của phụ huynh:</b></div>';
   h += '<div style="font-size:9pt;letter-spacing:0.5pt;margin:2pt 0;color:#334155">' + dotsLine + '</div>';
   h += '<div style="font-size:9pt;letter-spacing:0.5pt;margin:2pt 0 4pt;color:#334155">' + dotsLine + '</div>';
 
@@ -14637,11 +14669,12 @@ function buildSelfSheetHtmlForStudent(st, ctx) {
     }
   } catch (errD) {}
 
-  // Phiếu học kỳ: mẫu mới PHIẾU ĐÁNH GIÁ CÁ NHÂN (CK1/CK2)
-  var isHkScope = (ctx.scope === "hk" || ctx.scope === "hk1" || ctx.scope === "hk2" ||
+  // Mẫu mới PHIẾU ĐÁNH GIÁ CÁ NHÂN — dùng cho tháng / học kỳ / cả năm
+  var useNewPhieu = (ctx.scope === "hk" || ctx.scope === "hk1" || ctx.scope === "hk2" ||
+    ctx.scope === "month" || ctx.scope === "year" ||
     ctx.hk === "hk1" || ctx.hk === "hk2" ||
-    (ctx.periodLabel && /HỌC\s*KỲ/i.test(String(ctx.periodLabel))));
-  if (isHkScope) {
+    (ctx.periodLabel && /HỌC\s*KỲ|THÁNG|CẢ\s*NĂM/i.test(String(ctx.periodLabel))));
+  if (useNewPhieu) {
     return buildSelfSheetHtmlSemester(st, ctx, {
       name: name, team: team, schoolTitle: schoolTitle,
       bonusLines: bonusLines, violLines: violLines,
