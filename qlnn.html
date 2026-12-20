@@ -14335,11 +14335,10 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   });
   var lowSubText = hasExamScores ? (lowSubs.length ? lowSubs.join(", ") : "—") : "";
 
-  // ƯĐ / VP: chỉ danh mục × số lần (bỏ ngày)
+  // ƯĐ / VP theo tháng (HK1: 9–12, HK2: 1–5)
   function stripDates(lines) {
     return (lines || []).map(function(l) {
       var s = String(l || "");
-      // Bỏ " — ngày: …" hoặc " — 01/10/2026, …"
       s = s.replace(/\s*[—\-–]\s*ngày\s*:.*$/i, "");
       s = s.replace(/\s*[—\-–]\s*\d{1,2}\/\d{1,2}\/\d{2,4}.*$/i, "");
       s = s.replace(/\s*\(\s*\d{1,2}\/\d{1,2}\/\d{2,4}[^)]*\)/g, "");
@@ -14349,26 +14348,124 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var bonusShort = stripDates(bonusLines);
   var violShort = stripDates(violLines);
 
-  // Header môn ngang (10 cột)
-  // Nhãn ngắn — tránh cắt chữ trên A5 / JPG (Q.phòng, C.nghệ)
-  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KT-PL", "Anh", "Q.phòng", "C.nghệ", "TBM"];
+  // Gom theo tháng từ entries (nếu có st)
+  function buildConductByMonth(isBonusSide) {
+    var byMon = {}; // mon -> { total, items: {text: times} }
+    var totalAll = 0;
+    var weekNos = (ctx.weekNos || []).map(String);
+    var list = [];
+    try {
+      list = (typeof entriesInWeeks === "function") ? entriesInWeeks(weekNos) : (entries || []);
+    } catch (eL) { list = entries || []; }
+    if (!st) return { total: 0, months: [] };
+    list.forEach(function(e) {
+      if (String(e.studentId) !== String(st.id)) return;
+      if (typeof isEntryDeleted === "function" && isEntryDeleted(e)) return;
+      if (e.type === "silent" || e.type === "im") return;
+      var isBonus = e.type === "bonus" || e.type === "u" || (e.contentCode && String(e.contentCode).charAt(0).toLowerCase() === "u") || (Number(e.points) > 0 && e.type !== "violation");
+      var isViol = e.type === "violation" || e.type === "v" || (e.contentCode && String(e.contentCode).charAt(0).toLowerCase() === "v") || (Number(e.points) < 0 && e.type !== "bonus");
+      if (isBonusSide && !(isBonus && !isViol)) return;
+      if (!isBonusSide && !isViol) return;
+      var times = Number(e.times);
+      if (!times || times < 1) times = 1;
+      if (times > 15) times = 1;
+      var mon = 0;
+      try {
+        var ds = String(e.date || "").slice(0, 10);
+        if (ds) mon = Number(ds.split("-")[1]) || 0;
+      } catch (eM) {}
+      if (!mon && e.weekNo) {
+        // suy tháng từ tuần nếu thiếu ngày
+        var wn = Number(e.weekNo) || 0;
+        if (wn >= 1 && wn <= 4) mon = 9;
+        else if (wn <= 8) mon = 10;
+        else if (wn <= 12) mon = 11;
+        else if (wn <= 17) mon = 12;
+        else if (wn <= 20) mon = 1;
+        else if (wn <= 23) mon = 2;
+        else if (wn <= 28) mon = 3;
+        else if (wn <= 33) mon = 4;
+        else mon = 5;
+      }
+      if (!mon) mon = 0;
+      var raw = (typeof resolveEntryContentText === "function") ? resolveEntryContentText(e) : String(e.contentText || e.contentCode || "").trim();
+      var text = String(raw || "").replace(/^Đã chọn:\s*/i, "");
+      text = text.replace(/^[uvp]\d{1,3}[\.\:\-\s)]+/i, "").trim();
+      text = text.replace(/\b[uvp]\d{1,3}\b[\.\:\-\s)]*/gi, "").trim();
+      text = text.replace(/\s*[\(\[]\s*[+\-]?\d+\s*[\)\]]/g, "").replace(/\s*[+\-]\d+\s*$/g, "").trim();
+      if (!text) text = "Nội dung thi đua";
+      // Gắn môn nếu có (ví dụ giơ tay môn Văn)
+      var subj = String(e.subject || "").trim();
+      if (subj && !/nề nếp|im lặng|xin về|chào cờ/i.test(subj) && text.indexOf(subj) < 0) {
+        text = text + " môn " + subj;
+      }
+      if (!byMon[mon]) byMon[mon] = { total: 0, items: {} };
+      byMon[mon].total += times;
+      byMon[mon].items[text] = (byMon[mon].items[text] || 0) + times;
+      totalAll += times;
+    });
+    var monOrder = isHk2 ? [1, 2, 3, 4, 5] : [9, 10, 11, 12];
+    if (ctx.scope === "month" && (ctx.mon || ctx.monthNum)) {
+      monOrder = [Number(ctx.mon || ctx.monthNum)];
+    }
+    var months = [];
+    monOrder.forEach(function(m) {
+      if (!byMon[m] || !byMon[m].total) return;
+      var items = Object.keys(byMon[m].items).map(function(t) {
+        return { text: t, times: byMon[m].items[t] };
+      }).sort(function(a, b) { return b.times - a.times; });
+      months.push({ mon: m, total: byMon[m].total, items: items });
+    });
+    // Tháng khác (0) nếu có
+    if (byMon[0] && byMon[0].total) {
+      months.push({
+        mon: 0, total: byMon[0].total,
+        items: Object.keys(byMon[0].items).map(function(t) { return { text: t, times: byMon[0].items[t] }; })
+      });
+    }
+    return { total: totalAll, months: months };
+  }
+  var bonusByMon = buildConductByMonth(true);
+  var violByMon = buildConductByMonth(false);
+
+  function renderConductBlock(data, emptyMsg) {
+    var out = "";
+    if (!data.total) {
+      out += '<div style="font-size:8.5pt;color:#64748b;margin:0 0 4pt 10pt;font-style:italic">' + emptyMsg + "</div>";
+      return out;
+    }
+    out += '<div style="font-size:8.5pt;font-weight:800;margin:0 0 2pt 10pt">Tổng số lần: ' + data.total + '</div>';
+    data.months.forEach(function(m) {
+      var monLab = m.mon ? ("Tháng " + m.mon) : "Khác";
+      var parts = m.items.map(function(it) {
+        return it.text + " (" + it.times + " lần)";
+      });
+      out += '<div style="font-size:8pt;line-height:1.35;margin:1pt 0 2pt 10pt"><b>' + monLab + ": " + m.total + " lần</b>";
+      if (parts.length) out += " — " + parts.join("; ");
+      out += "</div>";
+    });
+    return out;
+  }
+
+  // Header môn ngang (10 cột) — nhãn rất ngắn để không cắt trên A5
+  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KT-PL", "Anh", "Q.P", "C.Nghệ", "TBM"];
   var hdrKeys = ["TOÁN", "TIN", "VĂN", "SỬ", "ĐỊA", "KT-PL", "T.ANH", "GDQP", "C.NGHỆ", "TBM"];
 
   var h = "";
   h += '<div class="self-sheet-one" style="font-family:\'Times New Roman\',Times,serif;font-size:10pt;color:#0f172a;background:#fff;width:136mm;max-width:136mm;min-height:190mm;padding:5mm 6mm 6mm 6mm;margin:0 auto;line-height:1.25;box-sizing:border-box;page-break-after:always;overflow:visible">';
 
   var schoolDisp = schoolTitle.replace(/^TRƯỜNG\s+/i, "TRƯỜNG ");
-  // Header 2 cột — gạch chân cách chữ, căn giữa khối
+  // Header 2 cột — gạch chân ngắn, cách chữ, CHXHCNVN 1 hàng
   h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 4pt 0"><tr>';
-  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.5;text-align:center">';
+  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.45;text-align:center">';
   h += '<div style="font-weight:700">SỞ GD&ĐT KHÁNH HÒA</div>';
-  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:3pt;margin-bottom:2pt">' + schoolDisp + '</div>';
-  h += '<div style="border-bottom:2px solid #ca8a04;width:55%;margin:0 auto"></div>';
+  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:4pt;margin-bottom:3pt;white-space:nowrap">' + schoolDisp + '</div>';
+  h += '<div style="border-bottom:2px solid #ca8a04;width:42%;margin:0 auto"></div>';
   h += '</td>';
-  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.5">';
-  h += '<div style="font-weight:800">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
-  h += '<div style="font-weight:700;margin-top:3pt;margin-bottom:2pt">Độc lập - Tự do - Hạnh phúc</div>';
-  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:48%;margin:0 auto"></div>';
+  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.45">';
+  h += '<div style="font-weight:800;white-space:nowrap;font-size:7.2pt;letter-spacing:-0.2pt;overflow:visible">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
+  h += '<div style="font-weight:700;margin-top:4pt;margin-bottom:3pt;font-size:8.5pt">Độc lập - Tự do - Hạnh phúc</div>';
+  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:38%;margin:0 auto"></div>';
   h += '</td></tr></table>';
 
   h += '<p style="text-align:center;margin:6pt 0 1pt;font-size:13pt;font-weight:900;color:#1e3a8a;letter-spacing:0.03em">PHIẾU ĐÁNH GIÁ CÁ NHÂN</p>';
@@ -14377,15 +14474,18 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   h += '<p style="margin:0 0 5pt;font-size:10pt">Họ và tên học sinh: <b style="border-bottom:1px dotted #64748b;padding:0 4pt">' + name +
     '</b> &nbsp;&nbsp; Tổ: <b style="border-bottom:1px dotted #64748b;padding:0 6pt">' + team + '</b></p>';
 
-  // ===== 1. BẢNG ĐIỂM 10 cột × 3 hàng — căn giữa =====
-  h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">1. BẢNG ĐIỂM 9 MÔN CUỐI ' + (isHk2 ? "HK2" : "HK1") + '</div>';
+  // ===== 1. BẢNG ĐIỂM 10 cột × 3 hàng — căn giữa ngang + dọc =====
+  var scoreTitle = (ctx.scope === "month") ? ("1. BẢNG ĐIỂM · THÁNG " + (ctx.mon || ""))
+    : ("1. BẢNG ĐIỂM 9 MÔN CUỐI " + (isHk2 ? "HK2" : "HK1"));
+  h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">' + scoreTitle + '</div>';
   h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:0 0 6pt 0;text-align:center">';
   h += '<colgroup>';
   for (var ci = 0; ci < 10; ci++) h += '<col style="width:10%">';
   h += '</colgroup><tr>';
   hdrLabels.forEach(function(lab) {
+    var fs = (lab === "KT-PL" || lab === "Q.P" || lab === "C.Nghệ") ? "6.2pt" : "6.8pt";
     h += '<th style="border:1px solid #0f172a;padding:2pt 0;text-align:center;vertical-align:middle;font-weight:800;background:#f1f5f9;' +
-      'font-size:7pt;line-height:1.15;white-space:nowrap">' + lab + '</th>';
+      'font-size:' + fs + ';line-height:1.1;white-space:nowrap">' + lab + '</th>';
   });
   h += '</tr><tr>';
   hdrKeys.forEach(function(key) {
@@ -14398,83 +14498,62 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp hạng</b></td>';
   h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt">' + vtVal + '</td>';
   h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp loại</b></td>';
-  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8pt;color:' + (hocLuc.color || "#0f172a") + '">' + hocLuc.label + '</td>';
+  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8pt;color:' + (hocLuc.color || "#0f172a") + '">' + (hocLuc.label || "") + '</td>';
   h += '</tr></table>';
 
-  // ===== 2. RÈN LUYỆN =====
-  h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">2. BÁO CÁO RÈN LUYỆN TÁC PHONG ' + (isHk2 ? "CK2" : "CK1") + '</div>';
+  // ===== 2. RÈN LUYỆN — tổng + theo tháng =====
+  var renTitle = (ctx.scope === "month") ? ("2. BÁO CÁO RÈN LUYỆN TÁC PHONG · THÁNG " + (ctx.mon || ""))
+    : ("2. BÁO CÁO RÈN LUYỆN TÁC PHONG " + (isHk2 ? "CK2" : "CK1"));
+  h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">' + renTitle + '</div>';
 
-  // a. Điểm mạnh — đánh số, lề trái
   h += '<div style="font-weight:800;font-size:9.5pt;margin:0 0 2pt">a. Điểm mạnh</div>';
-  if (bonusShort.length) {
-    h += '<div style="font-size:8.5pt;line-height:1.4;margin:0 0 4pt 10pt">';
-    bonusShort.forEach(function(l, i) {
-      h += '<div style="margin:1pt 0">' + (i + 1) + ". " + l + "</div>";
-    });
-    h += "</div>";
-  } else {
-    h += '<div style="font-size:8.5pt;color:#64748b;margin:0 0 4pt 10pt;font-style:italic">Không có ưu điểm ghi nhận trong kỳ.</div>';
-  }
+  h += renderConductBlock(bonusByMon, "Không có ưu điểm ghi nhận trong kỳ.");
 
-  // b. Vi phạm — đánh số; ≥4 mục → 2 cột, cỡ chữ cố định
-  h += '<div style="font-weight:800;font-size:9.5pt;margin:0 0 2pt">b. Vi phạm</div>';
-  if (violShort.length) {
-    if (violShort.length >= 4) {
-      var midV = Math.ceil(violShort.length / 2);
-      h += '<table class="hk-viol-2col" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed;width:100%;font-size:8pt;line-height:1.35;margin:0 0 4pt 0;font-family:\'Times New Roman\',Times,serif"><tr>';
-      h += '<td width="50%" style="vertical-align:top;padding:0 4pt 0 10pt;font-size:8pt">';
-      violShort.slice(0, midV).forEach(function(l, i) {
-        h += '<div style="margin:1.5pt 0;font-size:8pt">' + (i + 1) + ". " + l + "</div>";
-      });
-      h += '</td><td width="50%" style="vertical-align:top;padding:0 2pt 0 6pt;font-size:8pt">';
-      violShort.slice(midV).forEach(function(l, i) {
-        h += '<div style="margin:1.5pt 0;font-size:8pt">' + (midV + i + 1) + ". " + l + "</div>";
-      });
-      h += "</td></tr></table>";
-    } else {
-      h += '<div style="font-size:8.5pt;line-height:1.4;margin:0 0 4pt 10pt;font-family:\'Times New Roman\',Times,serif">';
-      violShort.forEach(function(l, i) {
-        h += '<div style="margin:1.5pt 0">' + (i + 1) + ". " + l + "</div>";
-      });
-      h += "</div>";
-    }
-  } else {
-    h += '<div style="font-size:8.5pt;color:#64748b;margin:0 0 4pt 10pt;font-style:italic">Không có vi phạm trong kỳ.</div>';
-  }
+  h += '<div style="font-weight:800;font-size:9.5pt;margin:2pt 0 2pt">b. Vi phạm</div>';
+  h += renderConductBlock(violByMon, "Không có vi phạm trong kỳ.");
 
-  // c. Tổng điểm / Vị thứ / Xếp loại — bảng 2 hàng × 3 cột căn giữa
-  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:2pt 0 6pt 0;font-size:9pt">';
+  // c. Tổng điểm / Vị thứ / Xếp loại — căn giữa ngang + dọc
+  h += '<table class="hk-sum-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:4pt 0 6pt 0;font-size:9pt;text-align:center">';
   h += '<tr>';
-  h += '<td width="33.33%" style="border:1.5px solid #1e3a8a;padding:3pt;text-align:center;font-weight:800;background:#eff6ff">Tổng điểm</td>';
-  h += '<td width="33.33%" style="border:1.5px solid #1e3a8a;padding:3pt;text-align:center;font-weight:800;background:#eff6ff">Vị thứ</td>';
-  h += '<td width="33.34%" style="border:1.5px solid #1e3a8a;padding:3pt;text-align:center;font-weight:800;background:#eff6ff">Xếp loại</td>';
+  h += '<td width="33.33%" style="border:1.5px solid #1e3a8a;padding:4pt;text-align:center;vertical-align:middle;font-weight:800;background:#eff6ff">Tổng điểm</td>';
+  h += '<td width="33.33%" style="border:1.5px solid #1e3a8a;padding:4pt;text-align:center;vertical-align:middle;font-weight:800;background:#eff6ff">Vị thứ</td>';
+  h += '<td width="33.34%" style="border:1.5px solid #1e3a8a;padding:4pt;text-align:center;vertical-align:middle;font-weight:800;background:#eff6ff">Xếp loại</td>';
   h += '</tr><tr>';
-  h += '<td style="border:1.5px solid #1e3a8a;padding:5pt 3pt;text-align:center;font-weight:900;font-size:11pt">' + sumScore + '</td>';
-  h += '<td style="border:1.5px solid #1e3a8a;padding:5pt 3pt;text-align:center;font-weight:900;font-size:11pt">' + classPos + '</td>';
-  h += '<td style="border:1.5px solid #1e3a8a;padding:5pt 3pt;text-align:center;font-weight:900;font-size:11pt;color:' + (rk.color || "#166534") + '">' + (rk.label || "…") + '</td>';
+  h += '<td style="border:1.5px solid #1e3a8a;padding:6pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:11pt">' + sumScore + '</td>';
+  h += '<td style="border:1.5px solid #1e3a8a;padding:6pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:11pt">' + classPos + '</td>';
+  h += '<td style="border:1.5px solid #1e3a8a;padding:6pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:11pt;color:' + (rk.color || "#166534") + '">' + (rk.label || "…") + '</td>';
   h += '</tr></table>';
 
-  // 3. Tổ bình chọn
+  // 3. Tổ bình chọn — 4 mức cách đều, không sát
   var dots12 = "…………";
   h += '<div style="margin:4pt 0 3pt;font-size:9.5pt"><b>3. Tổ bình chọn hạnh kiểm cuối kì ' + (isHk2 ? "2" : "1") + '</b></div>';
-  h += '<div style="font-size:9pt;margin:0 0 3pt 12pt;line-height:1.7">';
-  h += '<span style="display:inline-block;min-width:22%;">☐ Tốt: ' + dots12 + '/12</span>';
-  h += '<span style="display:inline-block;min-width:22%;">☐ Khá: ' + dots12 + '/12</span>';
-  h += '<span style="display:inline-block;min-width:22%;">☐ Đạt: ' + dots12 + '/12</span>';
-  h += '<span style="display:inline-block;min-width:22%;">☐ Chưa đạt: ' + dots12 + '/12</span></div>';
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="font-size:9pt;margin:0 0 3pt 0;table-layout:fixed"><tr>';
+  h += '<td width="25%" style="text-align:left;padding:2pt 6pt 2pt 8pt;white-space:nowrap">☐ Tốt: ' + dots12 + '/12</td>';
+  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Khá: ' + dots12 + '/12</td>';
+  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Đạt: ' + dots12 + '/12</td>';
+  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Chưa đạt: ' + dots12 + '/12</td>';
+  h += '</tr></table>';
   var dotsLong = "…………………………………………………………………………";
   h += '<div style="font-size:9pt;margin:2pt 0 4pt">Ý kiến chung của tổ: ' + dotsLong + '</div>';
 
   // 4. Ý kiến GVCN — chỉ hiện khi đã có điểm từ TBM.xlsx
   var nextOpinionNo = 4;
+  var bonusHints = [];
+  if (bonusByMon.months && bonusByMon.months.length) {
+    bonusByMon.months.forEach(function(m) {
+      (m.items || []).slice(0, 2).forEach(function(it) { bonusHints.push(it.text + " (" + it.times + " lần)"); });
+    });
+  } else {
+    bonusHints = bonusShort;
+  }
   if (hasExamScores) {
-    var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusShort.length, violShort.length, tbmVal, sumScore, bonusShort);
+    var gvcnRemark = buildGvcnRemarkSemester(st, hocLuc, rk, classPos, bonusByMon.total || bonusShort.length, violByMon.total || violShort.length, tbmVal, sumScore, bonusHints);
     h += '<div style="margin:3pt 0 2pt;font-size:9.5pt"><b>4. Ý kiến GVCN:</b></div>';
     h += '<div style="font-size:8.5pt;line-height:1.45;margin:0 0 2pt 8pt;padding:3pt 6pt;border:1px solid #cbd5e1;border-radius:3pt;min-height:22pt;background:#f8fafc;text-align:left">' + gvcnRemark + '</div>';
     nextOpinionNo = 5;
   }
 
-  // Ý kiến HS / PH (đánh số tiếp theo nếu ẩn mục 4)
+  // Ý kiến HS / PH
   var dotsLine = "……………………………………………………………………………………………";
   var hsGoal = isHk2 ? "năm sau" : (ctx.scope === "month" ? "tháng sau" : "HK2");
   var hsNote = isHk2 ? "HK2" : (ctx.scope === "month" ? ("tháng " + (ctx.mon || "")) : "HK1");
@@ -14488,12 +14567,18 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
 
   h += '<p style="text-align:right;margin:8pt 0 4pt;font-size:9pt"><i>Tây Nha Trang, ngày ' + dDay + ' tháng ' + dMon + ' năm ' + dYear + '</i></p>';
 
+  // Họ tên GVCN: ưu tiên ctx.gvcn → "Trần Duy Tâm"
+  var gvcnSignName = String(ctx.gvcn || pack.gvcn || "").trim();
+  if (!gvcnSignName || /^gvcn|admin|websiteh2t/i.test(gvcnSignName)) gvcnSignName = "Trần Duy Tâm";
+  // Bỏ tiền tố "GVCN:" nếu có
+  gvcnSignName = gvcnSignName.replace(/^GVCN\s*[:：]?\s*/i, "").trim() || "Trần Duy Tâm";
+
   h += '<table width="100%" cellpadding="0" cellspacing="0" style="margin-top:2pt;table-layout:fixed;width:100%;border-collapse:collapse;font-size:9pt">';
   h += '<tr>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Phụ huynh</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="font-size:8pt">…………………</div></td>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Tổ trưởng</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="' + nameFitStyle(leaderName) + '">' + leaderName + '</div></td>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">Học sinh</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="' + nameFitStyle(name) + '">' + name + '</div></td>';
-  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">GVCN</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="font-size:8pt">…………………</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 2pt"><div style="font-weight:700">GVCN</div><div style="font-size:8pt;color:#64748b">(Ký, ghi rõ họ tên)</div><div style="height:36pt"></div><div style="' + nameFitStyle(gvcnSignName) + '">' + gvcnSignName + '</div></td>';
   h += '</tr></table>';
 
   h += '</div>';
