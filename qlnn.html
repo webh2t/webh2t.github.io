@@ -14178,12 +14178,20 @@ function downloadSelfJpg() {
     windowHeight: (target.scrollHeight || 900) + 40,
     onclone: function(doc) {
       try {
-        // Bảng điểm HK — căn giữa, không wrap header
-        doc.querySelectorAll(".hk-score-table, .exam-score-table").forEach(function(tbl) {
+        // CHXHCNVN — 1 hàng
+        doc.querySelectorAll(".hk-crvn").forEach(function(n) {
+          n.style.whiteSpace = "nowrap";
+          n.style.fontSize = "9px";
+          n.style.letterSpacing = "-0.2px";
+          n.style.fontWeight = "800";
+        });
+        // Bảng điểm HK — căn giữa, header ngắn
+        doc.querySelectorAll(".hk-score-table, .exam-score-table, .hk-sum-table").forEach(function(tbl) {
           tbl.style.tableLayout = "fixed";
           tbl.style.width = "100%";
+          tbl.style.textAlign = "center";
         });
-        doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td").forEach(function(cell) {
+        doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td, .hk-sum-table th, .hk-sum-table td").forEach(function(cell) {
           cell.style.textAlign = "center";
           cell.style.verticalAlign = "middle";
           cell.setAttribute("align", "center");
@@ -14192,22 +14200,22 @@ function downloadSelfJpg() {
           cell.style.overflow = "hidden";
         });
         doc.querySelectorAll(".hk-score-table th, .exam-score-table th").forEach(function(th) {
-          th.style.fontSize = "7.5px";
+          th.style.fontSize = "8px";
           th.style.fontWeight = "800";
           th.style.whiteSpace = "nowrap";
           th.style.padding = "3px 0";
-          th.style.lineHeight = "1.1";
+          th.style.lineHeight = "1.05";
         });
         doc.querySelectorAll(".hk-score-table td, .exam-score-table td").forEach(function(td) {
           td.style.fontSize = "11px";
           td.style.fontWeight = "700";
           td.style.padding = "4px 0";
         });
-        // Vi phạm 2 cột — giữ cỡ chữ
-        doc.querySelectorAll(".hk-viol-2col td, .hk-viol-2col div").forEach(function(n) {
-          n.style.fontSize = "8.5px";
-          n.style.lineHeight = "1.35";
-          n.style.fontFamily = "Times New Roman,Times,serif";
+        // Tổ bình chọn — cách đều
+        doc.querySelectorAll(".hk-to-binhchon").forEach(function(n) {
+          n.style.display = "flex";
+          n.style.justifyContent = "space-between";
+          n.style.gap = "10px";
         });
       } catch (e) {}
     }
@@ -14348,9 +14356,9 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var bonusShort = stripDates(bonusLines);
   var violShort = stripDates(violLines);
 
-  // Gom theo tháng từ entries (nếu có st)
+  // Gom theo tháng: gộp theo DANH MỤC (không tách từng môn) → phiếu gọn A5
   function buildConductByMonth(isBonusSide) {
-    var byMon = {}; // mon -> { total, items: {text: times} }
+    var byMon = {};
     var totalAll = 0;
     var weekNos = (ctx.weekNos || []).map(String);
     var list = [];
@@ -14375,7 +14383,6 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
         if (ds) mon = Number(ds.split("-")[1]) || 0;
       } catch (eM) {}
       if (!mon && e.weekNo) {
-        // suy tháng từ tuần nếu thiếu ngày
         var wn = Number(e.weekNo) || 0;
         if (wn >= 1 && wn <= 4) mon = 9;
         else if (wn <= 8) mon = 10;
@@ -14393,11 +14400,18 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
       text = text.replace(/^[uvp]\d{1,3}[\.\:\-\s)]+/i, "").trim();
       text = text.replace(/\b[uvp]\d{1,3}\b[\.\:\-\s)]*/gi, "").trim();
       text = text.replace(/\s*[\(\[]\s*[+\-]?\d+\s*[\)\]]/g, "").replace(/\s*[+\-]\d+\s*$/g, "").trim();
+      // Bỏ "môn XXX" để gộp cùng danh mục (không tách từng môn)
+      text = text.replace(/\s*môn\s+[A-Za-zÀ-ỹ0-9\.\-\s]+$/i, "").trim();
+      text = text.replace(/\s*[-–—]\s*môn\s+.+$/i, "").trim();
+      // Rút gọn cụm dài lặp
+      text = text.replace(/\s{2,}/g, " ").trim();
       if (!text) text = "Nội dung thi đua";
-      // Gắn môn nếu có (ví dụ giơ tay môn Văn)
-      var subj = String(e.subject || "").trim();
-      if (subj && !/nề nếp|im lặng|xin về|chào cờ/i.test(subj) && text.indexOf(subj) < 0) {
-        text = text + " môn " + subj;
+      // Chỉ gắn môn khi vi phạm vắng / liên quan môn học cụ thể
+      if (!isBonusSide) {
+        var subj = String(e.subject || "").trim();
+        if (subj && /vắng|đi học trễ|trễ/i.test(text) && !/nề nếp|im lặng|xin về|chào cờ/i.test(subj)) {
+          if (text.indexOf(subj) < 0) text = text + " (" + subj + ")";
+        }
       }
       if (!byMon[mon]) byMon[mon] = { total: 0, items: {} };
       byMon[mon].total += times;
@@ -14416,7 +14430,6 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
       }).sort(function(a, b) { return b.times - a.times; });
       months.push({ mon: m, total: byMon[m].total, items: items });
     });
-    // Tháng khác (0) nếu có
     if (byMon[0] && byMon[0].total) {
       months.push({
         mon: 0, total: byMon[0].total,
@@ -14428,64 +14441,68 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   var bonusByMon = buildConductByMonth(true);
   var violByMon = buildConductByMonth(false);
 
+  // Mỗi tháng: tối đa 4 danh mục nổi bật + "và N mục khác"
   function renderConductBlock(data, emptyMsg) {
     var out = "";
     if (!data.total) {
-      out += '<div style="font-size:8.5pt;color:#64748b;margin:0 0 4pt 10pt;font-style:italic">' + emptyMsg + "</div>";
+      out += '<div style="font-size:8pt;color:#64748b;margin:0 0 3pt 8pt;font-style:italic">' + emptyMsg + "</div>";
       return out;
     }
-    out += '<div style="font-size:8.5pt;font-weight:800;margin:0 0 2pt 10pt">Tổng số lần: ' + data.total + '</div>';
+    out += '<div style="font-size:8pt;font-weight:800;margin:0 0 2pt 8pt">Tổng số lần: ' + data.total + '</div>';
     data.months.forEach(function(m) {
       var monLab = m.mon ? ("Tháng " + m.mon) : "Khác";
-      var parts = m.items.map(function(it) {
-        return it.text + " (" + it.times + " lần)";
-      });
-      out += '<div style="font-size:8pt;line-height:1.35;margin:1pt 0 2pt 10pt"><b>' + monLab + ": " + m.total + " lần</b>";
+      var top = (m.items || []).slice(0, 4);
+      var rest = (m.items || []).slice(4);
+      var restTimes = 0;
+      rest.forEach(function(it) { restTimes += it.times; });
+      var parts = top.map(function(it) { return it.text + " (" + it.times + " lần)"; });
+      if (rest.length) parts.push("và " + rest.length + " danh mục khác (" + restTimes + " lần)");
+      out += '<div style="font-size:7.5pt;line-height:1.3;margin:1pt 0 1.5pt 8pt">';
+      out += '<b>' + monLab + ": " + m.total + " lần</b>";
       if (parts.length) out += " — " + parts.join("; ");
       out += "</div>";
     });
     return out;
   }
 
-  // Header môn ngang (10 cột) — nhãn rất ngắn để không cắt trên A5
-  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KT-PL", "Anh", "Q.P", "C.Nghệ", "TBM"];
+  // Header 10 cột — nhãn siêu ngắn, không cắt trên A5/JPG
+  var hdrLabels = ["Toán", "Tin", "Văn", "Sử", "Địa", "KTPL", "Anh", "QP", "CN", "TBM"];
   var hdrKeys = ["TOÁN", "TIN", "VĂN", "SỬ", "ĐỊA", "KT-PL", "T.ANH", "GDQP", "C.NGHỆ", "TBM"];
 
   var h = "";
   h += '<div class="self-sheet-one" style="font-family:\'Times New Roman\',Times,serif;font-size:10pt;color:#0f172a;background:#fff;width:136mm;max-width:136mm;min-height:190mm;padding:5mm 6mm 6mm 6mm;margin:0 auto;line-height:1.25;box-sizing:border-box;page-break-after:always;overflow:visible">';
 
   var schoolDisp = schoolTitle.replace(/^TRƯỜNG\s+/i, "TRƯỜNG ");
-  // Header 2 cột — gạch chân ngắn, cách chữ, CHXHCNVN 1 hàng
-  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 4pt 0"><tr>';
-  h += '<td width="48%" style="vertical-align:top;font-size:9pt;line-height:1.45;text-align:center">';
-  h += '<div style="font-weight:700">SỞ GD&ĐT KHÁNH HÒA</div>';
-  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:4pt;margin-bottom:3pt;white-space:nowrap">' + schoolDisp + '</div>';
-  h += '<div style="border-bottom:2px solid #ca8a04;width:42%;margin:0 auto"></div>';
+  // Header 2 cột — CHXHCNVN 1 hàng + gạch chân ngắn cách chữ
+  h += '<table width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;margin:0 0 3pt 0"><tr>';
+  h += '<td width="48%" style="vertical-align:top;text-align:center;line-height:1.4">';
+  h += '<div style="font-weight:700;font-size:9pt">SỞ GD&ĐT KHÁNH HÒA</div>';
+  h += '<div style="font-weight:800;color:#1e3a8a;margin-top:5pt;margin-bottom:4pt;font-size:9pt;white-space:nowrap">' + schoolDisp + '</div>';
+  h += '<div style="border-bottom:2px solid #ca8a04;width:36%;margin:0 auto"></div>';
   h += '</td>';
-  h += '<td width="52%" style="vertical-align:top;text-align:center;font-size:9pt;line-height:1.45">';
-  h += '<div style="font-weight:800;white-space:nowrap;font-size:7.2pt;letter-spacing:-0.2pt;overflow:visible">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
-  h += '<div style="font-weight:700;margin-top:4pt;margin-bottom:3pt;font-size:8.5pt">Độc lập - Tự do - Hạnh phúc</div>';
-  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:38%;margin:0 auto"></div>';
+  h += '<td width="52%" style="vertical-align:top;text-align:center;line-height:1.4">';
+  h += '<div class="hk-crvn" style="font-weight:800;white-space:nowrap;font-size:6.8pt;letter-spacing:0;line-height:1.2">CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</div>';
+  h += '<div style="font-weight:700;margin-top:5pt;margin-bottom:4pt;font-size:8pt">Độc lập - Tự do - Hạnh phúc</div>';
+  h += '<div style="border-bottom:1.5px solid #1e3a8a;width:32%;margin:0 auto"></div>';
   h += '</td></tr></table>';
 
-  h += '<p style="text-align:center;margin:6pt 0 1pt;font-size:13pt;font-weight:900;color:#1e3a8a;letter-spacing:0.03em">PHIẾU ĐÁNH GIÁ CÁ NHÂN</p>';
-  h += '<p style="text-align:center;margin:0 0 5pt;font-size:10.5pt;font-weight:800;color:#b45309">LỚP ' + cls + ' - ' + hkLabel + ' (' + yearLabel + ')</p>';
+  h += '<p style="text-align:center;margin:5pt 0 1pt;font-size:12.5pt;font-weight:900;color:#1e3a8a;letter-spacing:0.02em">PHIẾU ĐÁNH GIÁ CÁ NHÂN</p>';
+  h += '<p style="text-align:center;margin:0 0 4pt;font-size:10pt;font-weight:800;color:#b45309">LỚP ' + cls + ' - ' + hkLabel + ' (' + yearLabel + ')</p>';
 
-  h += '<p style="margin:0 0 5pt;font-size:10pt">Họ và tên học sinh: <b style="border-bottom:1px dotted #64748b;padding:0 4pt">' + name +
+  h += '<p style="margin:0 0 4pt;font-size:9.5pt">Họ và tên học sinh: <b style="border-bottom:1px dotted #64748b;padding:0 4pt">' + name +
     '</b> &nbsp;&nbsp; Tổ: <b style="border-bottom:1px dotted #64748b;padding:0 6pt">' + team + '</b></p>';
 
-  // ===== 1. BẢNG ĐIỂM 10 cột × 3 hàng — căn giữa ngang + dọc =====
+  // ===== 1. BẢNG ĐIỂM 10 cột — center + middle =====
   var scoreTitle = (ctx.scope === "month") ? ("1. BẢNG ĐIỂM · THÁNG " + (ctx.mon || ""))
     : ("1. BẢNG ĐIỂM 9 MÔN CUỐI " + (isHk2 ? "HK2" : "HK1"));
-  h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt">' + scoreTitle + '</div>';
-  h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:0 0 6pt 0;text-align:center">';
+  h += '<div style="font-weight:800;font-size:9.5pt;margin:0 0 2pt">' + scoreTitle + '</div>';
+  h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;table-layout:fixed;width:100%;margin:0 0 5pt 0;text-align:center">';
   h += '<colgroup>';
   for (var ci = 0; ci < 10; ci++) h += '<col style="width:10%">';
   h += '</colgroup><tr>';
   hdrLabels.forEach(function(lab) {
-    var fs = (lab === "KT-PL" || lab === "Q.P" || lab === "C.Nghệ") ? "6.2pt" : "6.8pt";
     h += '<th style="border:1px solid #0f172a;padding:2pt 0;text-align:center;vertical-align:middle;font-weight:800;background:#f1f5f9;' +
-      'font-size:' + fs + ';line-height:1.1;white-space:nowrap">' + lab + '</th>';
+      'font-size:6.5pt;line-height:1.05;white-space:nowrap">' + lab + '</th>';
   });
   h += '</tr><tr>';
   hdrKeys.forEach(function(key) {
@@ -14494,11 +14511,11 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
     h += '<td style="border:1px solid #0f172a;padding:3pt 0;text-align:center;vertical-align:middle;font-weight:700;background:' + bg + ';font-size:9pt">' + (val || "") + '</td>';
   });
   h += '</tr><tr>';
-  h += '<td colspan="4" style="border:1px solid #0f172a;padding:3pt 2pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Điểm môn &lt; 5.0:</b> ' + lowSubText + '</td>';
-  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp hạng</b></td>';
-  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt">' + vtVal + '</td>';
-  h += '<td colspan="2" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-size:7.5pt"><b>Xếp loại</b></td>';
-  h += '<td colspan="1" style="border:1px solid #0f172a;padding:3pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8pt;color:' + (hocLuc.color || "#0f172a") + '">' + (hocLuc.label || "") + '</td>';
+  h += '<td colspan="4" style="border:1px solid #0f172a;padding:2pt;text-align:center;vertical-align:middle;font-size:7pt"><b>Điểm môn &lt; 5.0:</b> ' + lowSubText + '</td>';
+  h += '<td colspan="2" style="border:1px solid #0f172a;padding:2pt 1pt;text-align:center;vertical-align:middle;font-size:7pt"><b>Xếp hạng</b></td>';
+  h += '<td colspan="1" style="border:1px solid #0f172a;padding:2pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt">' + vtVal + '</td>';
+  h += '<td colspan="2" style="border:1px solid #0f172a;padding:2pt 1pt;text-align:center;vertical-align:middle;font-size:7pt"><b>Xếp loại</b></td>';
+  h += '<td colspan="1" style="border:1px solid #0f172a;padding:2pt 1pt;text-align:center;vertical-align:middle;font-weight:900;font-size:8pt;color:' + (hocLuc.color || "#0f172a") + '">' + (hocLuc.label || "") + '</td>';
   h += '</tr></table>';
 
   // ===== 2. RÈN LUYỆN — tổng + theo tháng =====
@@ -14524,17 +14541,17 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   h += '<td style="border:1.5px solid #1e3a8a;padding:6pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:11pt;color:' + (rk.color || "#166534") + '">' + (rk.label || "…") + '</td>';
   h += '</tr></table>';
 
-  // 3. Tổ bình chọn — 4 mức cách đều, không sát
-  var dots12 = "…………";
-  h += '<div style="margin:4pt 0 3pt;font-size:9.5pt"><b>3. Tổ bình chọn hạnh kiểm cuối kì ' + (isHk2 ? "2" : "1") + '</b></div>';
-  h += '<table width="100%" cellpadding="0" cellspacing="0" style="font-size:9pt;margin:0 0 3pt 0;table-layout:fixed"><tr>';
-  h += '<td width="25%" style="text-align:left;padding:2pt 6pt 2pt 8pt;white-space:nowrap">☐ Tốt: ' + dots12 + '/12</td>';
-  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Khá: ' + dots12 + '/12</td>';
-  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Đạt: ' + dots12 + '/12</td>';
-  h += '<td width="25%" style="text-align:left;padding:2pt 6pt;white-space:nowrap">☐ Chưa đạt: ' + dots12 + '/12</td>';
-  h += '</tr></table>';
+  // 3. Tổ bình chọn — 4 mức cách đều, lề trái rõ
+  var dots12 = "………";
+  h += '<div style="margin:3pt 0 2pt;font-size:9pt"><b>3. Tổ bình chọn hạnh kiểm cuối kì ' + (isHk2 ? "2" : "1") + '</b></div>';
+  h += '<div class="hk-to-binhchon" style="display:flex;justify-content:space-between;gap:8pt;font-size:8.5pt;margin:0 0 3pt 6pt;flex-wrap:nowrap">';
+  h += '<span style="flex:1;white-space:nowrap">☐ Tốt: ' + dots12 + '/12</span>';
+  h += '<span style="flex:1;white-space:nowrap">☐ Khá: ' + dots12 + '/12</span>';
+  h += '<span style="flex:1;white-space:nowrap">☐ Đạt: ' + dots12 + '/12</span>';
+  h += '<span style="flex:1;white-space:nowrap">☐ Chưa đạt: ' + dots12 + '/12</span>';
+  h += '</div>';
   var dotsLong = "…………………………………………………………………………";
-  h += '<div style="font-size:9pt;margin:2pt 0 4pt">Ý kiến chung của tổ: ' + dotsLong + '</div>';
+  h += '<div style="font-size:8.5pt;margin:2pt 0 3pt">Ý kiến chung của tổ: ' + dotsLong + '</div>';
 
   // 4. Ý kiến GVCN — chỉ hiện khi đã có điểm từ TBM.xlsx
   var nextOpinionNo = 4;
@@ -14986,11 +15003,18 @@ function downloadSelfClassAllJpg() {
       windowHeight: (sheet.scrollHeight || 900) + 40,
       onclone: function(doc) {
         try {
-          doc.querySelectorAll(".hk-score-table, .exam-score-table").forEach(function(tb) {
+          doc.querySelectorAll(".hk-crvn").forEach(function(n) {
+            n.style.whiteSpace = "nowrap";
+            n.style.fontSize = "9px";
+            n.style.letterSpacing = "-0.2px";
+            n.style.fontWeight = "800";
+          });
+          doc.querySelectorAll(".hk-score-table, .exam-score-table, .hk-sum-table").forEach(function(tb) {
             tb.style.tableLayout = "fixed";
             tb.style.width = "100%";
+            tb.style.textAlign = "center";
           });
-          doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td").forEach(function(cell) {
+          doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td, .hk-sum-table td").forEach(function(cell) {
             cell.style.textAlign = "center";
             cell.style.verticalAlign = "middle";
             cell.setAttribute("align", "center");
@@ -14999,11 +15023,11 @@ function downloadSelfClassAllJpg() {
             cell.style.overflow = "hidden";
           });
           doc.querySelectorAll(".hk-score-table th, .exam-score-table th").forEach(function(th) {
-            th.style.fontSize = "7.5px";
+            th.style.fontSize = "8px";
             th.style.fontWeight = "800";
             th.style.whiteSpace = "nowrap";
             th.style.padding = "3px 0";
-            th.style.lineHeight = "1.1";
+            th.style.lineHeight = "1.05";
           });
           doc.querySelectorAll(".hk-score-table td, .exam-score-table td").forEach(function(td) {
             if (td.getAttribute("colspan")) {
