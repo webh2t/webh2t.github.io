@@ -14218,22 +14218,34 @@ function downloadSelfJpg() {
           cell.style.boxSizing = "border-box";
         });
         doc.querySelectorAll(".hk-score-table th").forEach(function(th) {
-          th.style.fontSize = "11px";
+          th.style.fontSize = "12px";
           th.style.fontWeight = "800";
           th.style.whiteSpace = "nowrap";
-          th.style.padding = "6px 2px";
-          th.style.lineHeight = "1.2";
+          th.style.padding = "7px 4px";
+          th.style.lineHeight = "1.3";
           th.style.verticalAlign = "middle";
-          th.style.height = "28px";
-          th.style.background = "#dbeafe";
-          th.style.border = "1px solid #0f172a";
+          th.style.height = "30px";
+          th.style.background = "#e2e8f0";
+          th.style.borderColor = "#475569";
+          th.style.textAlign = "center";
         });
         doc.querySelectorAll(".hk-score-table td").forEach(function(td) {
-          td.style.fontSize = "13px";
+          td.style.fontSize = td.getAttribute("colspan") ? "10px" : "14px";
           td.style.fontWeight = "700";
-          td.style.padding = "6px 2px";
+          td.style.padding = "7px 4px";
           td.style.verticalAlign = "middle";
-          td.style.border = "1px solid #0f172a";
+          td.style.borderColor = "#475569";
+          td.style.textAlign = "center";
+        });
+        doc.querySelectorAll(".hk-sign-name").forEach(function(n) {
+          n.style.color = "#0f172a";
+          n.style.fontWeight = "800";
+          n.style.overflow = "visible";
+          n.style.whiteSpace = "normal";
+        });
+        doc.querySelectorAll(".hk-sign-table td").forEach(function(td) {
+          td.style.overflow = "visible";
+          td.style.padding = "0 6px";
         });
         doc.querySelectorAll(".hk-to-binhchon").forEach(function(n) {
           n.style.display = "flex";
@@ -14547,38 +14559,42 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   h += '<p style="margin:0 0 4pt;font-size:9.5pt;font-family:\'Times New Roman\',Times,serif">Họ và tên học sinh: <b>' + name +
     '</b> &nbsp;&nbsp; Tổ: <b>' + team + '</b></p>';
 
-  // ===== 1. BẢNG ĐIỂM — cột đều, căn giữa, viền đen nhạt =====
+  // ===== 1. BẢNG ĐIỂM — 10 cột đều, căn giữa tuyệt đối, padding không chạm viền =====
   var scoreTitle = (ctx.scope === "month") ? ("1. BẢNG ĐIỂM · THÁNG " + (ctx.mon || ""))
     : ("1. BẢNG ĐIỂM 9 MÔN CUỐI " + (isHk2 ? "HK2" : "HK1"));
-  var bd = "#64748b"; // viền đen nhạt
+  var bd = "#475569";
   h += '<div style="font-weight:800;font-size:10pt;margin:0 0 3pt;font-family:\'Times New Roman\',Times,serif;color:#0f172a">' + scoreTitle + '</div>';
-  h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" border="0" ' +
+  h += '<table class="hk-score-table" width="100%" cellpadding="0" cellspacing="0" ' +
     'style="border-collapse:collapse;table-layout:fixed;width:100%;margin:0 0 6pt 0;' +
-    'text-align:center;font-family:\'Times New Roman\',Times,serif;border:1px solid ' + bd + '">';
+    'font-family:\'Times New Roman\',Times,serif;border:1.25px solid ' + bd + '">';
   h += '<colgroup>';
   for (var ci = 0; ci < 10; ci++) h += '<col style="width:10%">';
-  h += '</colgroup>';
-  h += '<tr>';
+  h += '</colgroup><thead><tr>';
   hdrLabels.forEach(function(lab) {
-    h += '<th style="border:1px solid ' + bd + ';height:24pt;min-height:24pt;padding:5pt 2pt;' +
-      'text-align:center;vertical-align:middle;font-weight:800;font-size:8.5pt;line-height:1.25;' +
-      'white-space:nowrap;overflow:visible;background:#e2e8f0;color:#0f172a;box-sizing:border-box">' + lab + '</th>';
+    h += '<th align="center" valign="middle" style="border:1px solid ' + bd +
+      ';height:26pt;padding:6pt 3pt;margin:0;' +
+      'text-align:center;vertical-align:middle;' +
+      'font-weight:800;font-size:9pt;line-height:1.3;' +
+      'white-space:nowrap;background:#e2e8f0;color:#0f172a">' +
+      '<span style="display:inline-block;width:100%;text-align:center">' + lab + '</span></th>';
   });
-  h += '</tr><tr>';
+  h += '</tr></thead><tbody><tr>';
   hdrKeys.forEach(function(key) {
     var val = key === "TBM" ? tbmVal : scoreCell(key);
     var bg = key === "TBM" ? "#f1f5f9" : "#ffffff";
-    h += '<td style="border:1px solid ' + bd + ';height:22pt;min-height:22pt;padding:5pt 2pt;' +
-      'text-align:center;vertical-align:middle;font-weight:700;font-size:10.5pt;line-height:1.2;' +
-      'background:' + bg + ';color:#0f172a;box-sizing:border-box">' + (val || "") + '</td>';
+    h += '<td align="center" valign="middle" style="border:1px solid ' + bd +
+      ';height:24pt;padding:6pt 3pt;' +
+      'text-align:center;vertical-align:middle;' +
+      'font-weight:700;font-size:11pt;background:' + bg + ';color:#0f172a">' +
+      (val || "&nbsp;") + '</td>';
   });
   h += '</tr><tr>';
-  h += '<td colspan="4" style="border:1px solid ' + bd + ';height:20pt;padding:4pt 3pt;text-align:center;vertical-align:middle;font-size:8pt;background:#fff;box-sizing:border-box"><b>Điểm môn &lt; 5.0:</b> ' + (lowSubText || "") + '</td>';
-  h += '<td colspan="2" style="border:1px solid ' + bd + ';height:20pt;padding:4pt 2pt;text-align:center;vertical-align:middle;font-size:8pt;background:#f8fafc;box-sizing:border-box"><b>Xếp hạng</b></td>';
-  h += '<td colspan="1" style="border:1px solid ' + bd + ';height:20pt;padding:4pt 2pt;text-align:center;vertical-align:middle;font-weight:900;font-size:10pt;background:#fff;box-sizing:border-box">' + (vtVal || "") + '</td>';
-  h += '<td colspan="2" style="border:1px solid ' + bd + ';height:20pt;padding:4pt 2pt;text-align:center;vertical-align:middle;font-size:8pt;background:#f8fafc;box-sizing:border-box"><b>Xếp loại</b></td>';
-  h += '<td colspan="1" style="border:1px solid ' + bd + ';height:20pt;padding:4pt 2pt;text-align:center;vertical-align:middle;font-weight:900;font-size:9pt;color:' + (hocLuc.color || "#0f172a") + ';background:#fff;box-sizing:border-box">' + (hocLuc.label || "") + '</td>';
-  h += '</tr></table>';
+  h += '<td colspan="4" align="center" valign="middle" style="border:1px solid ' + bd + ';height:22pt;padding:5pt 4pt;text-align:center;vertical-align:middle;font-size:8.5pt;background:#fff"><b>Điểm môn &lt; 5.0:</b> ' + (lowSubText || "") + '</td>';
+  h += '<td colspan="2" align="center" valign="middle" style="border:1px solid ' + bd + ';height:22pt;padding:5pt 3pt;text-align:center;vertical-align:middle;font-size:8.5pt;background:#f8fafc"><b>Xếp hạng</b></td>';
+  h += '<td colspan="1" align="center" valign="middle" style="border:1px solid ' + bd + ';height:22pt;padding:5pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:11pt;background:#fff">' + (vtVal || "&nbsp;") + '</td>';
+  h += '<td colspan="2" align="center" valign="middle" style="border:1px solid ' + bd + ';height:22pt;padding:5pt 3pt;text-align:center;vertical-align:middle;font-size:8.5pt;background:#f8fafc"><b>Xếp loại</b></td>';
+  h += '<td colspan="1" align="center" valign="middle" style="border:1px solid ' + bd + ';height:22pt;padding:5pt 3pt;text-align:center;vertical-align:middle;font-weight:900;font-size:10pt;color:' + (hocLuc.color || "#0f172a") + ';background:#fff">' + (hocLuc.label || "&nbsp;") + '</td>';
+  h += '</tr></tbody></table>';
 
   // ===== 2. RÈN LUYỆN — tổng lần cùng hàng tiêu đề =====
   var renTitle = (ctx.scope === "month") ? ("2. BÁO CÁO RÈN LUYỆN TÁC PHONG · THÁNG " + (ctx.mon || ""))
@@ -14651,29 +14667,36 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   if (!gvcnSignName || /^gvcn|admin|websiteh2t/i.test(gvcnSignName)) gvcnSignName = "Trần Duy Tâm";
   gvcnSignName = gvcnSignName.replace(/^GVCN\s*[:：]?\s*/i, "").trim() || "Trần Duy Tâm";
 
-  // Chữ ký 4 cột — cách biệt, co font theo độ dài tên, không chồng chữ
-  function signNameStyle(nm) {
+  // Chữ ký 4 cột — tên dài tách 2 hàng, không cắt/ellipsis, màu đen đậm
+  function formatSignNameHtml(nm) {
     var s = String(nm || "").replace(/\s+/g, " ").trim();
+    if (!s) return "………………";
+    var parts = s.split(" ");
+    var html = s;
+    if (parts.length >= 4) {
+      html = parts.slice(0, parts.length - 2).join(" ") + "<br>" + parts.slice(-2).join(" ");
+    } else if (parts.length === 3) {
+      html = parts[0] + "<br>" + parts[1] + " " + parts[2];
+    }
     var len = s.length;
-    var fs = len > 24 ? "6pt" : (len > 20 ? "6.5pt" : (len > 16 ? "7pt" : (len > 12 ? "8pt" : "9pt")));
-    return "font-size:" + fs + ";font-weight:700;text-align:center;white-space:nowrap;" +
-      "overflow:hidden;text-overflow:ellipsis;max-width:100%;line-height:1.2;" +
-      "font-family:'Times New Roman',Times,serif;display:block;padding:0 1pt;box-sizing:border-box";
+    var fs = len > 22 ? "7.5pt" : (len > 16 ? "8.5pt" : "9.5pt");
+    return '<div class="hk-sign-name" style="font-size:' + fs + ';font-weight:800;color:#0f172a;text-align:center;' +
+      'line-height:1.25;font-family:\'Times New Roman\',Times,serif;padding:0 2pt;word-break:break-word">' + html + '</div>';
   }
-  h += '<table class="hk-sign-table" width="100%" cellpadding="0" cellspacing="0" style="margin-top:4pt;table-layout:fixed;width:100%;border-collapse:separate;border-spacing:6pt 0;font-size:9pt;font-family:\'Times New Roman\',Times,serif">';
+  h += '<table class="hk-sign-table" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6pt;table-layout:fixed;width:100%;border-collapse:collapse;font-size:9pt;font-family:\'Times New Roman\',Times,serif">';
   h += '<tr>';
-  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 3pt;overflow:hidden">' +
-    '<div style="font-weight:700">Phụ huynh</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:32pt"></div><div style="font-size:8pt">………………</div></td>';
-  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 3pt;overflow:hidden">' +
-    '<div style="font-weight:700">Tổ trưởng</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:32pt"></div><div style="' + signNameStyle(leaderName) + '" title="' + String(leaderName).replace(/"/g, "") + '">' + leaderName + '</div></td>';
-  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 3pt;overflow:hidden">' +
-    '<div style="font-weight:700">Học sinh</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:32pt"></div><div style="' + signNameStyle(name) + '" title="' + String(name).replace(/"/g, "") + '">' + name + '</div></td>';
-  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 3pt;overflow:hidden">' +
-    '<div style="font-weight:700">GVCN</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:32pt"></div><div style="' + signNameStyle(gvcnSignName) + '">' + gvcnSignName + '</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
+    '<div style="font-weight:700;color:#0f172a">Phụ huynh</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
+    '<div style="height:28pt"></div><div style="font-size:8pt;color:#94a3b8">………………</div></td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
+    '<div style="font-weight:700;color:#0f172a">Tổ trưởng</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
+    '<div style="height:28pt"></div>' + formatSignNameHtml(leaderName) + '</td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
+    '<div style="font-weight:700;color:#0f172a">Học sinh</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
+    '<div style="height:28pt"></div>' + formatSignNameHtml(name) + '</td>';
+  h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
+    '<div style="font-weight:700;color:#0f172a">GVCN</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
+    '<div style="height:28pt"></div>' + formatSignNameHtml(gvcnSignName) + '</td>';
   h += '</tr></table>';
 
   h += '</div>';
@@ -15074,88 +15097,111 @@ function downloadSelfClassAllJpg() {
       return;
     }
     var st = list[idx];
-    host.innerHTML = buildSelfSheetHtmlForStudent(st, ctx);
-    var sheet = host.querySelector(".self-sheet-one") || host.firstElementChild;
+    // Khung A5 chuẩn 148×210 mm — đồng bộ mọi HS
+    var A5_W = 1748, A5_H = 2480, CSS_W = 559;
+    host.innerHTML = '<div class="a5-page" style="width:148mm;min-height:210mm;background:#fff;box-sizing:border-box;padding:6mm 7mm;margin:0">' +
+      buildSelfSheetHtmlForStudent(st, ctx) + "</div>";
+    var target = host.querySelector(".a5-page") || host;
+    var sheet = host.querySelector(".self-sheet-one");
     if (sheet) {
-      sheet.style.width = "136mm";
-      sheet.style.maxWidth = "136mm";
+      sheet.style.width = "100%";
+      sheet.style.maxWidth = "100%";
+      sheet.style.minHeight = "0";
+      sheet.style.padding = "0";
+      sheet.style.margin = "0";
       sheet.style.boxSizing = "border-box";
       sheet.style.overflow = "visible";
+      sheet.style.fontFamily = "Times New Roman,Times,serif";
     }
-    html2canvas(sheet, {
-      scale: 3,
+    var scaleNeeded = A5_W / CSS_W;
+    html2canvas(target, {
+      scale: scaleNeeded,
       backgroundColor: "#ffffff",
       logging: false,
       useCORS: true,
-      windowWidth: 560,
-      windowHeight: (sheet.scrollHeight || 900) + 40,
+      width: CSS_W,
+      windowWidth: CSS_W,
+      windowHeight: Math.ceil(CSS_W * (210 / 148)) + 40,
       onclone: function(doc) {
         try {
-          doc.querySelectorAll(".hk-crvn").forEach(function(n) {
-            n.style.whiteSpace = "nowrap";
-            n.style.fontSize = "9px";
-            n.style.letterSpacing = "-0.2px";
-            n.style.fontWeight = "800";
+          doc.querySelectorAll(".self-sheet-one, .a5-page").forEach(function(n) {
+            n.style.fontFamily = "Times New Roman,Times,serif";
+            n.style.background = "#ffffff";
           });
-          doc.querySelectorAll(".hk-score-table, .exam-score-table, .hk-sum-table").forEach(function(tb) {
+          doc.querySelectorAll(".hk-score-table").forEach(function(tb) {
             tb.style.tableLayout = "fixed";
             tb.style.width = "100%";
-            tb.style.textAlign = "center";
+            tb.style.borderCollapse = "collapse";
           });
-          doc.querySelectorAll(".self-sheet-one").forEach(function(n) {
-            n.style.fontFamily = "Times New Roman,Times,serif";
-          });
-          doc.querySelectorAll(".hk-score-table th, .hk-score-table td, .exam-score-table th, .exam-score-table td, .hk-sum-table td").forEach(function(cell) {
+          doc.querySelectorAll(".hk-score-table th, .hk-score-table td").forEach(function(cell) {
             cell.style.textAlign = "center";
             cell.style.verticalAlign = "middle";
             cell.setAttribute("align", "center");
             cell.setAttribute("valign", "middle");
             cell.style.fontFamily = "Times New Roman,Times,serif";
             cell.style.overflow = "visible";
-            cell.style.borderColor = "#64748b";
+            cell.style.borderColor = "#475569";
+            cell.style.padding = "7px 4px";
           });
-          doc.querySelectorAll(".hk-score-table th, .exam-score-table th").forEach(function(th) {
-            th.style.fontSize = "11px";
+          doc.querySelectorAll(".hk-score-table th").forEach(function(th) {
+            th.style.fontSize = "12px";
             th.style.fontWeight = "800";
             th.style.whiteSpace = "nowrap";
-            th.style.padding = "6px 3px";
-            th.style.lineHeight = "1.25";
-            th.style.verticalAlign = "middle";
-            th.style.height = "28px";
+            th.style.height = "30px";
             th.style.background = "#e2e8f0";
+            th.style.lineHeight = "1.3";
           });
-          doc.querySelectorAll(".hk-score-table td, .exam-score-table td").forEach(function(td) {
-            if (td.getAttribute("colspan")) {
-              td.style.fontSize = "9px";
-              td.style.fontWeight = "700";
-            } else {
-              td.style.fontSize = "13px";
-              td.style.fontWeight = "700";
-            }
-            td.style.padding = "6px 3px";
-            td.style.verticalAlign = "middle";
+          doc.querySelectorAll(".hk-score-table td").forEach(function(td) {
+            td.style.fontSize = td.getAttribute("colspan") ? "10px" : "14px";
+            td.style.fontWeight = "700";
+            td.style.height = "28px";
           });
           doc.querySelectorAll(".hk-sum-table td").forEach(function(td) {
             td.style.background = "#ffffff";
             td.style.fontFamily = "Times New Roman,Times,serif";
+            td.style.textAlign = "center";
+            td.style.verticalAlign = "middle";
+          });
+          doc.querySelectorAll(".hk-sign-name").forEach(function(n) {
+            n.style.color = "#0f172a";
+            n.style.fontWeight = "800";
+            n.style.overflow = "visible";
+            n.style.whiteSpace = "normal";
           });
           doc.querySelectorAll(".hk-sign-table td").forEach(function(td) {
-            td.style.overflow = "hidden";
-            td.style.padding = "0 4px";
+            td.style.overflow = "visible";
+            td.style.padding = "0 6px";
+            td.style.verticalAlign = "top";
           });
         } catch (eOn) {}
       }
     }).then(function(canvas) {
-      var dataUrl = canvas.toDataURL("image/jpeg", 0.93);
+      // Chuẩn hóa đúng A5 1748×2480 @ 300 DPI
+      var out = document.createElement("canvas");
+      out.width = A5_W;
+      out.height = A5_H;
+      var ctx2 = out.getContext("2d");
+      ctx2.fillStyle = "#ffffff";
+      ctx2.fillRect(0, 0, A5_W, A5_H);
+      var sx = A5_W / canvas.width;
+      var sy = A5_H / canvas.height;
+      var s = Math.min(sx, sy);
+      var dw = Math.round(canvas.width * s);
+      var dh = Math.round(canvas.height * s);
+      var dx = Math.round((A5_W - dw) / 2);
+      ctx2.imageSmoothingEnabled = true;
+      ctx2.imageSmoothingQuality = "high";
+      ctx2.drawImage(canvas, dx, 0, dw, dh);
+      var dataUrl = out.toDataURL("image/jpeg", 0.95);
       var base64 = dataUrl.split(",")[1];
       var fname = String(idx + 1).padStart(2, "0") + "_" + safeFileNamePart(st.id) + "_" + safeFileNamePart(st.name) + ".jpg";
       folder.file(fname, base64, { base64: true });
       idx++;
-      setTimeout(next, 40);
+      setTimeout(next, 50);
     }).catch(function(err) {
       console.warn("JPG HS lỗi", st && st.id, err);
       idx++;
-      setTimeout(next, 40);
+      setTimeout(next, 50);
     });
   }
 
