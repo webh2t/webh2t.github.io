@@ -14667,21 +14667,26 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
   if (!gvcnSignName || /^gvcn|admin|websiteh2t/i.test(gvcnSignName)) gvcnSignName = "Trần Duy Tâm";
   gvcnSignName = gvcnSignName.replace(/^GVCN\s*[:：]?\s*/i, "").trim() || "Trần Duy Tâm";
 
-  // Chữ ký 4 cột — tên dài tách 2 hàng, không cắt/ellipsis, màu đen đậm
-  function formatSignNameHtml(nm) {
+  // Chữ ký 4 cột — Tổ trưởng/HS tên dài tách 2 hàng; GVCN luôn 1 hàng (Trần Duy Tâm)
+  function formatSignNameHtml(nm, forceOneLine) {
     var s = String(nm || "").replace(/\s+/g, " ").trim();
     if (!s) return "………………";
     var parts = s.split(" ");
     var html = s;
-    if (parts.length >= 4) {
-      html = parts.slice(0, parts.length - 2).join(" ") + "<br>" + parts.slice(-2).join(" ");
-    } else if (parts.length === 3) {
-      html = parts[0] + "<br>" + parts[1] + " " + parts[2];
+    if (!forceOneLine) {
+      if (parts.length >= 4) {
+        html = parts.slice(0, parts.length - 2).join(" ") + "<br>" + parts.slice(-2).join(" ");
+      } else if (parts.length === 3) {
+        html = parts[0] + "<br>" + parts[1] + " " + parts[2];
+      }
     }
     var len = s.length;
-    var fs = len > 22 ? "7.5pt" : (len > 16 ? "8.5pt" : "9.5pt");
+    var fs = forceOneLine
+      ? (len > 18 ? "8pt" : (len > 14 ? "8.5pt" : "9.5pt"))
+      : (len > 22 ? "7.5pt" : (len > 16 ? "8.5pt" : "9.5pt"));
     return '<div class="hk-sign-name" style="font-size:' + fs + ';font-weight:800;color:#0f172a;text-align:center;' +
-      'line-height:1.25;font-family:\'Times New Roman\',Times,serif;padding:0 2pt;word-break:break-word">' + html + '</div>';
+      'line-height:1.25;font-family:\'Times New Roman\',Times,serif;padding:0 2pt;' +
+      (forceOneLine ? "white-space:nowrap;" : "word-break:break-word;") + '">' + html + '</div>';
   }
   h += '<table class="hk-sign-table" width="100%" cellpadding="0" cellspacing="0" style="margin-top:6pt;table-layout:fixed;width:100%;border-collapse:collapse;font-size:9pt;font-family:\'Times New Roman\',Times,serif">';
   h += '<tr>';
@@ -14690,13 +14695,13 @@ function buildSelfSheetHtmlSemester(st, ctx, pack) {
     '<div style="height:28pt"></div><div style="font-size:8pt;color:#94a3b8">………………</div></td>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
     '<div style="font-weight:700;color:#0f172a">Tổ trưởng</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:28pt"></div>' + formatSignNameHtml(leaderName) + '</td>';
+    '<div style="height:28pt"></div>' + formatSignNameHtml(leaderName, false) + '</td>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
     '<div style="font-weight:700;color:#0f172a">Học sinh</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:28pt"></div>' + formatSignNameHtml(name) + '</td>';
+    '<div style="height:28pt"></div>' + formatSignNameHtml(name, false) + '</td>';
   h += '<td width="25%" style="text-align:center;vertical-align:top;padding:0 4pt">' +
     '<div style="font-weight:700;color:#0f172a">GVCN</div><div style="font-size:7.5pt;color:#64748b">(Ký, ghi rõ họ tên)</div>' +
-    '<div style="height:28pt"></div>' + formatSignNameHtml(gvcnSignName) + '</td>';
+    '<div style="height:28pt"></div>' + formatSignNameHtml(gvcnSignName, true) + '</td>';
   h += '</tr></table>';
 
   h += '</div>';
